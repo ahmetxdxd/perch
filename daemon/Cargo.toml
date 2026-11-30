@@ -1,0 +1,10 @@
+[package]
+name = "perchd"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+perch-common = { path = "../common" }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "process", "signal", "sync", "time"] }

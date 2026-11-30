@@ -1,0 +1,8 @@
+[package]
+name = "perch-hook"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+perch-common = { path = "../common" }
+serde_json.workspace = true

@@ -1,0 +1,15 @@
+[Unit]
+Description=Perch island
+PartOf=graphical-session.target
+After=graphical-session.target perchd.service
+Wants=perchd.service
+
+[Service]
+ExecStart=@BINDIR@/perch
+Restart=on-failure
+RestartSec=2
+# "Restart" in the tray menu
+RestartForceExitStatus=75
+
+[Install]
+WantedBy=graphical-session.target

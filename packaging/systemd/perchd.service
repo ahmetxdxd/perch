@@ -1,0 +1,10 @@
+[Unit]
+Description=Perch agent daemon
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=@BINDIR@/perchd
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

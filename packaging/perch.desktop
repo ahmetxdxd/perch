@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=Perch
+GenericName=Dynamic island
+Comment=A dynamic island for your coding agents, music and tools
+Exec=@BINDIR@/perch
+Icon=perch
+Terminal=false
+Categories=Utility;Development;
+StartupNotify=false
+Actions=toggle;ask;focus;
+
+[Desktop Action toggle]
+Name=Open or close
+Exec=@BINDIR@/perch toggle
+
+[Desktop Action ask]
+Name=Ask
+Exec=@BINDIR@/perch ask
+
+[Desktop Action focus]
+Name=Start a focus round
+Exec=@BINDIR@/perch focus
