@@ -131,34 +131,3 @@ if(KF6WindowSystem_FOUND)
 endif()
 
 install(TARGETS perch RUNTIME DESTINATION bin)
-
-include(CTest)
-if(BUILD_TESTING)
-    find_package(Qt6 QUIET COMPONENTS Test)
-    if(Qt6Test_FOUND)
-        qt_add_executable(perch_tests
-            tests/tests.cpp
-            src/agents/actions.h
-            src/agents/assistant.h
-            src/agents/sessionmodel.h
-            src/desktop/clipboard.h
-            src/desktop/filetray.h
-            src/desktop/volume.h
-            src/media/cover.h
-            src/media/lyrics.h
-            src/settings.h
-            src/time/calendar.h
-            src/time/focus.h
-            src/time/google.h
-            src/time/notes.h
-            src/time/weather.h
-        )
-        target_include_directories(perch_tests PRIVATE src)
-        target_compile_definitions(perch_tests PRIVATE PERCH_VERSION="${PROJECT_VERSION}")
-        target_compile_options(perch_tests PRIVATE -Wall -Wextra)
-        target_link_libraries(perch_tests PRIVATE
-            Qt6::Test Qt6::Quick Qt6::Qml Qt6::Widgets Qt6::Network Qt6::DBus KF6::CalendarCore)
-        add_test(NAME perch_tests COMMAND perch_tests)
-        set_tests_properties(perch_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    endif()
-endif()

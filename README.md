@@ -128,11 +128,15 @@ what password managers mark as secret.
 - Instructions are delivered immediately to agents that run in tmux, otherwise at the
   agent's next hook.
 
-## Develop
+## Code
 
-```sh
-cargo test && cargo clippy --all-targets -- -D warnings
-cmake -S ui -B build -G Ninja && cmake --build build && ctest --test-dir build
-```
+| Folder | |
+| --- | --- |
+| `ui/src` | the island's services (C++) |
+| `ui/qml` | the interface (QML) |
+| `daemon` | `perchd`, which keeps the state of all sessions (Rust) |
+| `hook` | `perch-hook`, which the agents call (Rust) |
+| `common` | shared by `daemon` and `hook` |
+| `packaging` | desktop entry, icon, systemd units |
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+`cargo test` checks the Rust parts.

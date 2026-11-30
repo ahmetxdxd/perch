@@ -49,7 +49,7 @@ done
 generator=()
 command -v ninja >/dev/null && [[ ! -f build/CMakeCache.txt ]] && generator=(-G Ninja)
 cargo build --release
-cmake -S ui -B build "${generator[@]}" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF >/dev/null
+cmake -S ui -B build "${generator[@]}" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build build --parallel
 
 # New files replace the old ones, so that running programs are not disturbed.
