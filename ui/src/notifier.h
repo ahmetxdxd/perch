@@ -11,13 +11,14 @@ class Notifier : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
-    void send(const QString &kind, const QString &title, const QString &body, bool urgent, bool sound)
+    void send(const QString &kind, const QString &title, const QString &body, bool urgent, const QString &sound)
     {
         QVariantMap hints{{"desktop-entry", "perch"}, {"urgency", QVariant::fromValue<uchar>(urgent ? 2 : 1)}};
-        if (sound)
-            hints["sound-name"] = urgent ? "message-attention" : "message-new-instant";
-        else
+        // A name from the sound theme, or a file
+        if (sound.isEmpty())
             hints["suppress-sound"] = true;
+        else
+            hints[sound.startsWith('/') ? "sound-file" : "sound-name"] = sound;
         auto msg = QDBusMessage::createMethodCall("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                                                   "org.freedesktop.Notifications", "Notify");
         msg.setArguments({"Perch", m_ids.value(kind, 0u), "perch", title, body.toHtmlEscaped(), QStringList(), hints,

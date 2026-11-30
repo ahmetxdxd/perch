@@ -1,5 +1,6 @@
 #pragma once
 #include <QFileDialog>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QObject>
 #include <QPainterPath>
@@ -7,6 +8,7 @@
 #include <QQuickWindow>
 #include <QRegion>
 #include <QScreen>
+#include <QUrl>
 #ifdef HAVE_KWINDOWSYSTEM
 #include <KWindowEffects>
 #endif
@@ -43,7 +45,7 @@ public:
 
     // Only the island takes input; everything else goes to the windows below. `gap` is
     // the space above a floating island, where the cursor counts as being on it.
-    Q_INVOKABLE void setShape(qreal x, qreal y, qreal w, qreal h, qreal r, qreal gap, bool input, bool blur)
+    Q_INVOKABLE void setShape(qreal x, qreal y, qreal w, qreal h, qreal r, qreal gap, bool input, bool blur, bool flatTop = false)
     {
         if (!m_win)
             return;
@@ -66,13 +68,18 @@ public:
         QRegion region;
         if (blur) {
             QPainterPath path;
-            path.addRoundedRect(rect, r, r);
+            if (flatTop)
+                path.addRoundedRect(rect.adjusted(0, -qCeil(r), 0, 0), r, r);
+            else
+                path.addRoundedRect(rect, r, r);
+            path = path.intersected([&] { QPainterPath p; p.addRect(rect); return p; }());
             region = QRegion(path.toFillPolygon().toPolygon());
         }
         KWindowEffects::enableBlurBehind(m_win, blur, region);
 #else
         Q_UNUSED(r)
         Q_UNUSED(blur)
+        Q_UNUSED(flatTop)
 #endif
     }
 
@@ -81,6 +88,21 @@ public:
         return QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(),
                                             "Images (*.png *.jpg *.jpeg *.svg *.webp *.gif)");
     }
+    Q_INVOKABLE QString pickCalendar(const QString &title)
+    {
+        return QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(), "Calendars (*.ics)");
+    }
+    Q_INVOKABLE QString pickSound(const QString &title)
+    {
+        return QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(), "Sounds (*.ogg *.oga *.wav *.mp3 *.flac)");
+    }
+    Q_INVOKABLE QString pickSettings(const QString &title, bool save)
+    {
+        return save ? QFileDialog::getSaveFileName(nullptr, title, QDir::homePath() + "/perch-settings.json", "Settings (*.json)")
+                    : QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(), "Settings (*.json)");
+    }
+    Q_INVOKABLE QStringList fonts() const { return QFontDatabase::families(); }
+    Q_INVOKABLE static QString fileUrl(const QString &path) { return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded); }
     Q_INVOKABLE QString pickFolder(const QString &title)
     {
         return QFileDialog::getExistingDirectory(nullptr, title, QDir::homePath());

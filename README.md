@@ -13,24 +13,32 @@ rests on it.
 - **Claude limits** — How much of the 5 hour and 7 day limits is used.
 - **Ask** — Quick questions to your own `claude`, `codex`, `gemini`, `opencode` or `ollama`,
   with a screenshot for Claude if you like.
-- **Home** — Clock, weather, Wi-Fi, Bluetooth, volume, links.
-- **Media** — Controls for whatever plays, with optional lyrics from lrclib.net.
+- **Home** — 21 widgets on a grid: drag, resize, add and remove them with the pencil.
+- **Calendar** — Month and day view, reminders, the next event in the island. Reads Google,
+  Nextcloud, iCloud and any other iCal address, `.ics` files and folders; your own events
+  are added with a line like `Dentist 15:00-16:00`.
+- **Media** — Controls for whatever plays, and lyrics: line by line in the closed island, in
+  full on the page. Click a line to go there in the song.
 - **Tools** — A tray for files (drag them in, drag them out), clipboard history, a note.
 - **Focus** — A focus timer that speaks up when you drift off to a distraction.
 - **System** — Processor, memory, disk, network, temperature.
-- **Looks** — Four themes, accent colours, characters, outfits, your own images per agent.
+- **Looks** — Nine themes, your own colours, fonts, corners, sizes, pictures, gradients, moving
+  effects, colours from the album cover, eight characters, thirteen outfits. Save looks
+  under a name, export everything as a file.
 
 No accounts and no telemetry. Network requests are made only for the weather (if you set a
-city, open-meteo.com) and lyrics (if you turn them on, lrclib.net). The clipboard history
+city, open-meteo.com), lyrics (if you turn them on, lrclib.net) and the calendar addresses
+you add. Those addresses are secrets; the settings file is readable only by you, and an
+export leaves them out. The clipboard history
 stays in memory and skips what password managers mark as secret.
 
 ## Install
 
-Needs KDE Plasma 6 on Wayland, Rust, CMake, a C++ compiler, Qt 6.6 or newer (with
-Declarative and Shapes), LayerShellQt and, for the blur, KWindowSystem. On Arch:
+Needs KDE Plasma 6 on Wayland, Rust, CMake, a C++ compiler, Qt 6.7 or newer (with
+Declarative and Shapes), LayerShellQt, KCalendarCore and, for the blur, KWindowSystem. On Arch:
 
 ```sh
-sudo pacman -S --needed rust cmake ninja gcc qt6-base qt6-declarative qt6-wayland layer-shell-qt kwindowsystem
+sudo pacman -S --needed rust cmake ninja gcc qt6-base qt6-declarative qt6-wayland layer-shell-qt kcalendarcore kwindowsystem
 ```
 
 Optional: `wl-clipboard` (clipboard history), `wireplumber` and `libpulse` (volume), `spectacle`
@@ -56,6 +64,7 @@ needed. Tabs and the parts of the closed island can be dragged into another orde
 | `perch open agents` | open a page |
 | `perch ask why is the sky blue` | ask your assistant |
 | `perch focus 25` | start a focus round |
+| `perch settings` | open the settings window |
 | `perch hide`, `perch quit` | hide or end it |
 
 Bind these to keys in *System Settings → Keyboard → Shortcuts*.

@@ -38,6 +38,10 @@ public:
         connect(&m_refresh, &QTimer::timeout, this, &Mpris::refresh);
         m_tick.setInterval(500);
         connect(&m_tick, &QTimer::timeout, this, &Mpris::progressChanged);
+        // Players may drift away from the position that was worked out here.
+        m_check.setInterval(10000);
+        connect(&m_check, &QTimer::timeout, this, [this] { if (m_fine && playing()) later(); });
+        m_check.start();
 
         auto bus = QDBusConnection::sessionBus();
         bus.connect("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged", this,
@@ -71,6 +75,24 @@ public:
     }
     double progress() const { return lengthSec() > 0 ? qBound(0.0, positionSec() / lengthSec(), 1.0) : 0; }
 
+    QString trackUrl() const { return m_meta.value("xesam:url").toString(); }
+    QString trackText() const { return m_meta.value("xesam:asText").toString(); }
+    // Lyrics need the position often and exactly.
+    void setFine(bool on)
+    {
+        if (on == m_fine)
+            return;
+        m_fine = on;
+        m_tick.setInterval(on ? 100 : 500);
+        if (on)
+            later();
+    }
+
+    Q_INVOKABLE void seekToSec(double sec)
+    {
+        if (lengthSec() > 0)
+            seekTo(sec / lengthSec());
+    }
     Q_INVOKABLE void playPause() { call("PlayPause"); }
     Q_INVOKABLE void next() { call("Next"); }
     Q_INVOKABLE void previous() { call("Previous"); }
@@ -204,7 +226,7 @@ private:
             emit trackChanged();
     }
 
-    QTimer m_refresh, m_tick;
+    QTimer m_refresh, m_tick, m_check;
     QElapsedTimer m_since;
     QHash<QString, QVariantMap> m_found;
     QString m_service;
@@ -212,4 +234,5 @@ private:
     double m_position = 0;
     int m_round = 0;
     int m_open = 0;
+    bool m_fine = false;
 };

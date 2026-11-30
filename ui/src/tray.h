@@ -13,7 +13,7 @@ public:
     explicit Tray(QObject *parent = nullptr) : QObject(parent)
     {
         m_show = m_menu.addAction("Hide island", this, &Tray::toggleHidden);
-        m_menu.addAction("Settings", this, [this] { emit openTab("settings"); });
+        m_menu.addAction("Settings", this, [this] { emit settingsWanted(); });
         m_menu.addSeparator();
         m_menu.addAction("Restart", this, [] {
             qApp->setProperty("restart", true);
@@ -49,6 +49,7 @@ public:
 signals:
     void toggleHidden();
     void openTab(const QString &tab);
+    void settingsWanted();
 
 private:
     QMenu m_menu;

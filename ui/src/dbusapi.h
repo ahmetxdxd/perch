@@ -31,6 +31,7 @@ public slots:
     void open(const QString &tab) { emit openRequested(tab); }
     void ask(const QString &text) { emit askRequested(text); }
     void focus(int minutes) { emit focusRequested(minutes); }
+    void settings() { emit settingsRequested(); }
     void hide() { emit hideRequested(); }
     void quit() { emit quitRequested(); }
 
@@ -39,6 +40,7 @@ signals:
     void openRequested(const QString &tab);
     void askRequested(const QString &text);
     void focusRequested(int minutes);
+    void settingsRequested();
     void hideRequested();
     void quitRequested();
 };

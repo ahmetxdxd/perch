@@ -5,9 +5,9 @@ Item {
     id: m
     required property var theme
     readonly property bool has: mpris.available && mpris.title !== ""
+    property bool shown: false
     readonly property bool words: has && settings.lyrics
-    readonly property int line: { var _ = mpris.positionSec; return words && lyrics.status === "ok" ? lyrics.lineAt(mpris.positionSec) : -1; }
-    implicitHeight: has ? 136 + (words ? 92 : 0) : 120
+    implicitHeight: has ? 136 + (words ? 210 : 44) : 120
 
     function fmt(sec) {
         if (!(sec > 0)) return "0:00";
@@ -24,24 +24,11 @@ Item {
         font.pixelSize: 13
     }
 
-    Rectangle {
-        id: cover
+    CoverArt {
         visible: m.has
+        theme: m.theme
         width: 128; height: 128
         y: 4
-        radius: m.theme.round(14)
-        color: m.theme.chip
-        clip: true
-        Image {
-            id: art
-            anchors.fill: parent
-            source: m.has ? mpris.artUrl : ""
-            sourceSize: Qt.size(256, 256)
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            smooth: !m.theme.pixel
-        }
-        Icon { anchors.centerIn: parent; visible: art.status !== Image.Ready; name: "media"; size: 40; color: m.theme.dim }
     }
     Column {
         visible: m.has
@@ -122,29 +109,40 @@ Item {
     }
 
     // ---- lyrics ----
-    Column {
-        visible: m.words
+    TextButton {
+        visible: m.has && !settings.lyrics
+        anchors.horizontalCenter: parent.horizontalCenter
         y: 146
+        theme: m.theme
+        icon: "lyrics"
+        text: i18n.tr("lyrics.turnOn")
+        onClicked: settings.lyrics = true
+    }
+    LyricsView {
+        visible: m.words
+        y: 144
         width: parent.width
-        spacing: 4
-        Repeater {
-            model: m.words ? 3 : 0
-            delegate: Text {
-                id: lyric
-                required property int index
-                readonly property int at: m.line + index - 1
-                width: m.width
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: lyrics.status === "ok" ? (at >= 0 && at < lyrics.lines.length ? lyrics.lines[at].text || "♪" : "")
-                    : index === 1 ? i18n.tr("lyrics." + (lyrics.status || "none")) : ""
-                color: index === 1 && lyrics.status === "ok" ? m.theme.text : m.theme.dim
-                opacity: index === 1 ? 1 : 0.6
-                font.family: m.theme.font
-                font.pixelSize: index === 1 ? 15 : 12
-                font.weight: index === 1 ? Font.DemiBold : Font.Normal
-            }
+        height: parent.height - y
+        theme: m.theme
+        shown: m.words && m.shown
+    }
+    // Words that come too early or too late
+    Row {
+        visible: m.words && lyrics.status === "ok"
+        anchors.right: parent.right
+        y: 144
+        opacity: nudge.hovered ? 1 : 0.35
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        HoverHandler { id: nudge }
+        IconButton { theme: m.theme; icon: "minus"; size: 24; iconSize: 12; onClicked: lyrics.offset -= 0.25 }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 44
+            horizontalAlignment: Text.AlignHCenter
+            text: (lyrics.offset > 0 ? "+" : "") + lyrics.offset.toFixed(2) + " s"
+            color: m.theme.dim; font.family: m.theme.font; font.pixelSize: 10
+            TapHandler { onTapped: lyrics.offset = 0 }
         }
+        IconButton { theme: m.theme; icon: "plus"; size: 24; iconSize: 12; onClicked: lyrics.offset += 0.25 }
     }
 }

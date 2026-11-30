@@ -38,7 +38,11 @@ or with *In terminal*, the hook returns nothing and the dialog remains.
 
 Services are C++ objects known to QML by the names given in `main.cpp`. Settings are listed
 in `settings.h`; QML reads and writes them as `settings.<name>`. All texts are in
-`Strings.qml`.
+`Strings.qml`. `Theme.qml` turns a theme and the user's choices into the colours everything uses.
+
+`SettingsPage.qml` is shown both in the island and in `SettingsWindow.qml`. A widget for Home
+needs an entry in `sizesOf` and `useful` (`HomePage.qml`), a component in `HomeWidget.qml` and
+its name in `Strings.qml`.
 
 The window is a layer surface of fixed size. `WindowHelper::setShape` limits its input to the
 island, so clicks beside it reach the windows below. Hover handlers belong on the island's

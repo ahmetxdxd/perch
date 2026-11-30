@@ -58,6 +58,8 @@ public:
         loadAll();
     }
 
+    void setPosition(const QString &p) { m_side = p == "left" ? 0.0 : p == "right" ? 1.0 : 0.5; }
+
     // Reports the title of the active window; only runs while the focus guard needs it.
     void watchTitles(bool on)
     {
@@ -188,9 +190,9 @@ if (best) {
     {
         if (!m_win || !m_win->screen())
             return;
-        // The layer surface is anchored to the top and centred horizontally.
+        // The layer surface is anchored to the top, on one side or centred.
         const QRect g = m_win->screen()->geometry();
-        m_x = gx - g.x() - (g.width() - m_win->width()) / 2.0;
+        m_x = gx - g.x() - (g.width() - m_win->width()) * m_side;
         m_y = gy - g.y();
         m_active = true;
         emit moved();
@@ -254,7 +256,7 @@ if (best) {
     QPointer<QWindow> m_win;
     QSet<QString> m_loaded;
     QString m_full;
-    double m_x = 0, m_y = 0;
+    double m_x = 0, m_y = 0, m_side = 0.5;
     bool m_active = false;
     bool m_available = false;
     bool m_titles = false;

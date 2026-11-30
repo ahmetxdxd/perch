@@ -77,11 +77,11 @@ dependencies = [
 
 [[package]]
 name = "perch-common"
-version = "1.0.0"
+version = "1.1.0"
 
 [[package]]
 name = "perch-hook"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "perch-common",
  "serde_json",
@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "perchd"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "perch-common",
  "serde",
