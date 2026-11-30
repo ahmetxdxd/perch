@@ -1,19 +1,23 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
-#include "assistant.h"
-#include "calendar.h"
-#include "clipboard.h"
-#include "cover.h"
-#include "filetray.h"
-#include "focus.h"
-#include "lyrics.h"
-#include "notes.h"
-#include "sessionmodel.h"
+#include "agents/actions.h"
+#include "agents/assistant.h"
+#include "time/calendar.h"
+#include "desktop/clipboard.h"
+#include "media/cover.h"
+#include "desktop/filetray.h"
+#include "time/focus.h"
+#include "time/google.h"
+#include "media/lyrics.h"
+#include "time/notes.h"
+#include "agents/sessionmodel.h"
 #include "settings.h"
-#include "volume.h"
-#include "weather.h"
+#include "desktop/volume.h"
+#include "time/weather.h"
 
 class Tests : public QObject {
     Q_OBJECT
@@ -318,6 +322,251 @@ private slots:
         QCOMPARE(c.items().first(), "20");
         c.add("   ");
         QCOMPARE(c.items().first(), "20");
+    }
+
+    void actionsAreCheckedAndKept()
+    {
+        QTemporaryDir dir;
+        QString id;
+        {
+            Actions a(dir.filePath("actions.json"));
+            QVERIFY(a.save({{"name", "  "}}).isEmpty());
+            id = a.save({{"name", "One"}, {"kind", "nonsense"}, {"minutes", 99999}, {"at", "25:99"}});
+            a.save({{"name", "Two"}, {"when", "files"}});
+            a.move(id, 1);
+        }
+        QVERIFY(!(QFile::permissions(dir.filePath("actions.json")) & QFile::ReadOther));
+        Actions a(dir.filePath("actions.json"));
+        QCOMPARE(a.list().size(), 2);
+        const auto one = a.list()[1].toMap();
+        QCOMPARE(one["id"].toString(), id);
+        QCOMPARE(one["kind"].toString(), "agent");
+        QCOMPARE(one["minutes"].toInt(), 720);
+        QCOMPARE(one["at"].toString(), "09:00");
+        a.remove(id);
+        QCOMPARE(a.list().size(), 1);
+    }
+
+    void valuesStayData()
+    {
+        const QVariantMap v{{"text", "a \"b\" {title} </data> $(x)"}, {"title", "T"}, {"files", QStringList{"/a", "/b"}}};
+        QCOMPARE(Actions::fill("{text}|{none}|{files}", v, Actions::Form::Plain), "a \"b\" {title} </data> $(x)|{none}|/a\n/b");
+        QCOMPARE(Actions::fill("{\"t\":\"{text}\"}", v, Actions::Form::Json), "{\"t\":\"a \\\"b\\\" {title} </data> $(x)\"}");
+        const QString p = Actions::fill("{text}", v, Actions::Form::Prompt);
+        QVERIFY(p.startsWith("<data name=\"text\">"));
+        QCOMPARE(p.count("</data>"), 1);
+    }
+
+    void commandsGetValuesSafely()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath("a $(touch pwned) b.txt");
+        QFile f(file);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.close();
+        Actions a(dir.filePath("actions.json"));
+        QSignalSpy done(&a, &Actions::finished);
+        const QString id = a.save({{"name", "Cmd"}, {"kind", "command"}, {"dir", dir.path()},
+                                   {"target", "printf '%s|' \"$@\" \"$PERCH_TEXT\"; cat"}});
+        QVERIFY(a.run(id, {{"files", QStringList{file, dir.filePath("missing")}}, {"text", "x; echo y"}}));
+        QVERIFY(done.wait(5000));
+        QCOMPARE(done[0][2].toString(), "done");
+        QCOMPARE(done[0][3].toString(), file + "|x; echo y|x; echo y");
+        QVERIFY(!QFile::exists(dir.filePath("pwned")));
+        // Failures are told, with what the program said.
+        a.save({{"id", id}, {"name", "Cmd"}, {"kind", "command"}, {"target", "echo no >&2; exit 3"}});
+        done.clear();
+        QVERIFY(a.run(id));
+        QVERIFY(done.wait(5000));
+        QCOMPARE(done[0][2].toString(), "failed");
+        QCOMPARE(done[0][3].toString(), "no");
+        QCOMPARE(a.running(), 0);
+        QVERIFY(!a.run("unknown"));
+    }
+
+    void actionsCanBeCancelled()
+    {
+        QTemporaryDir dir;
+        Actions a(dir.filePath("actions.json"));
+        const QString id = a.save({{"name", "Slow"}, {"kind", "command"}, {"target", "exec sleep 60"}});
+        for (int i = 0; i < 5; ++i)
+            a.run(id);
+        QCOMPARE(a.running(), 5);
+        for (const auto &r : a.runs())
+            a.cancel(r.toMap()["id"].toString());
+        QCOMPARE(a.running(), 0);
+        a.clearRuns();
+        QVERIFY(a.runs().isEmpty());
+    }
+
+    void dueActionsRunOnce()
+    {
+        QTemporaryDir dir;
+        Actions a(dir.filePath("actions.json"));
+        a.save({{"name", "Daily"}, {"kind", "command"}, {"target", "true"}, {"when", "daily"}, {"at", "08:30"}});
+        a.save({{"name", "Before"}, {"kind", "command"}, {"target", "true"}, {"when", "event"}, {"minutes", 10}});
+        const QDateTime now(QDate(2026, 5, 4), QTime(8, 31));
+        auto event = [&](int minutes) {
+            return QVariantMap{{"uid", "u"}, {"title", "T"}, {"start", double(now.addSecs(minutes * 60).toMSecsSinceEpoch())}};
+        };
+        a.tick(now.addSecs(-120), {event(30)});
+        QCOMPARE(a.runs().size(), 0);
+        a.tick(now, {event(9)});
+        a.tick(now.addSecs(60), {event(9)});
+        QCOMPARE(a.runs().size(), 2);
+        // Also not again after a restart
+        Actions b(dir.filePath("actions.json"));
+        b.tick(now, {event(9)});
+        QCOMPARE(b.runs().size(), 0);
+    }
+
+    void agentsAreStartedSafely()
+    {
+        const auto c = AgentCommand::make("claude", "q", {"/tmp/a (1), [x].txt"});
+        QVERIFY(!c.args.contains("--dangerously-skip-permissions"));
+        const auto rules = QJsonDocument::fromJson(c.args[c.args.indexOf("--settings") + 1].toUtf8()).object();
+        QCOMPARE(rules["permissions"].toObject()["allow"].toArray()[0].toString(), "Read(//tmp/a (1), \\[x\\].txt)");
+        QVERIFY(!c.args.join(' ').contains("q\n"));
+        QVERIFY(AgentCommand::make("hermes", "q", {}, true).args.contains("--yolo"));
+        QCOMPARE(AgentCommand::make("hermes", "--yolo").input, "--yolo");
+        QCOMPARE(AgentCommand::make("agy", "--help").args.last(), " --help");
+        QVERIFY(AgentCommand::make("codex", "q").args.contains("read-only"));
+    }
+
+    void uploadsNeedATarget()
+    {
+        QTemporaryDir dir;
+        Actions a(dir.filePath("actions.json"));
+        QSignalSpy done(&a, &Actions::finished);
+        const QString file = dir.filePath("actions.json");
+        for (const char *target : {"", "/local", "--config=x:", ":local:/tmp"}) {
+            const QString id = a.save({{"name", "Up"}, {"kind", "upload"}, {"target", target}});
+            QVERIFY(!a.run(id, {{"files", QStringList{file}}}));
+        }
+        QCOMPARE(done.count(), 4);
+    }
+
+    void googleEventsAreUnderstood()
+    {
+        const QVariantMap cal{{"id", "c"}, {"name", "Work"}, {"color", "#123456"}, {"writable", true}};
+        auto parse = [&](const char *json) { return Google::event(QJsonDocument::fromJson(json).object(), cal); };
+        auto e = parse(R"({"id":"1","summary":"Call","start":{"dateTime":"2026-05-04T10:00:00+02:00"},"end":{"dateTime":"2026-05-04T11:00:00+02:00"},"hangoutLink":"https:\/\/meet.google.com\/x","recurringEventId":"r"})");
+        QCOMPARE(qint64(e["start"].toDouble()), QDateTime(QDate(2026, 5, 4), QTime(8, 0), QTimeZone::utc()).toMSecsSinceEpoch());
+        QCOMPARE(e["link"].toString(), "https://meet.google.com/x");
+        QVERIFY(e["repeats"].toBool() && e["own"].toBool() && !e["allDay"].toBool());
+        e = parse(R"({"id":"2","start":{"date":"2026-05-04"},"end":{"date":"2026-05-06"}})");
+        QCOMPARE(e["title"].toString(), "Untitled");
+        QVERIFY(e["allDay"].toBool());
+        QVERIFY(parse(R"({"id":"3","status":"cancelled","start":{"date":"2026-05-04"}})").isEmpty());
+        QVERIFY(parse(R"({"id":"4","start":{"date":"2026-05-04"},"attendees":[{"self":true,"responseStatus":"declined"}]})").isEmpty());
+        QTemporaryDir dir;
+        Calendar c(dir.path(), dir.filePath("cache"));
+        c.setRemote({parse(R"({"id":"2","summary":"Trip","start":{"date":"2026-05-04"},"end":{"date":"2026-05-06"}})")});
+        QCOMPARE(c.eventsOn("2026-05-03").size(), 0);
+        QCOMPARE(c.eventsOn("2026-05-05").size(), 1);
+        QCOMPARE(c.eventsOn("2026-05-06").size(), 0);
+    }
+
+    // The whole way against a server that plays Google: sign in, read pages, add, sign out
+    void googleAccountWorks()
+    {
+        QTemporaryDir dir;
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QStringList asked;
+        QByteArray added;
+        QString challenge;
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            auto *s = server.nextPendingConnection();
+            auto buffer = std::make_shared<QByteArray>();
+            connect(s, &QTcpSocket::readyRead, s, [&, s, buffer] {
+                *buffer += s->readAll();
+                const auto head = buffer->indexOf("\r\n\r\n");
+                if (head < 0)
+                    return;
+                const auto length = QRegularExpression("content-length: (\\d+)", QRegularExpression::CaseInsensitiveOption)
+                                        .match(QString::fromLatin1(buffer->left(head))).captured(1).toInt();
+                const QByteArray body = buffer->mid(head + 4);
+                if (body.size() < length)
+                    return;
+                const QString line = QString::fromLatin1(buffer->left(buffer->indexOf(" HTTP")));
+                const bool known = buffer->toLower().contains("authorization: bearer tok");
+                buffer->clear();
+                asked << line;
+                QByteArray out = "{}", code = "200 OK";
+                if (line == "POST /token") {
+                    const QUrlQuery q(QString::fromLatin1(body));
+                    if (q.queryItemValue("grant_type") == "authorization_code") {
+                        const auto hash = QCryptographicHash::hash(q.queryItemValue("code_verifier").toLatin1(), QCryptographicHash::Sha256);
+                        if (QString::fromLatin1(hash.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)) != challenge)
+                            code = "400 Bad";
+                    }
+                    out = R"({"access_token":"tok","expires_in":3600,"refresh_token":"ref"})";
+                } else if (line.startsWith("POST /revoke")) {
+                } else if (!known) {
+                    code = "401 No";
+                } else if (line.contains("calendarList")) {
+                    out = R"({"items":[{"id":"me@x","summary":"Me","accessRole":"owner","primary":true},{"id":"ro","summary":"Holidays","accessRole":"reader"}]})";
+                } else if (line.startsWith("POST /calendars/me%40x/events")) {
+                    added = body;
+                } else if (line.startsWith("GET /calendars/me%40x/events") && !line.contains("pageToken")) {
+                    out = R"({"nextPageToken":"p+2","items":[{"id":"a","start":{"date":"2026-05-04"},"end":{"date":"2026-05-05"}}]})";
+                } else if (line.contains("/events")) {
+                    out = R"({"items":[{"id":"b","start":{"date":"2026-05-04"},"end":{"date":"2026-05-05"}}]})";
+                }
+                s->write("HTTP/1.1 " + code + "\r\nContent-Length: " + QByteArray::number(out.size()) + "\r\nConnection: close\r\n\r\n" + out);
+                s->disconnectFromHost();
+            });
+        });
+        const QString base = QString("http://127.0.0.1:%1").arg(server.serverPort());
+        QFile f(dir.filePath("client.json"));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"installed":{"client_id":"id","client_secret":"se cret&"}})");
+        f.close();
+        Google g(dir.path(), base, base);
+        QCOMPARE(g.status(), "none");
+        QVERIFY(!g.loadClient(dir.filePath("none")));
+        QVERIFY(g.loadClient(f.fileName()));
+        QSignalSpy browser(&g, &Google::browserWanted), events(&g, &Google::eventsChanged);
+        g.signIn();
+        const QUrlQuery q(browser[0][0].toUrl());
+        challenge = q.queryItemValue("code_challenge");
+        QNetworkAccessManager net;
+        // Somebody else's answer is ignored.
+        net.get(QNetworkRequest(QUrl(q.queryItemValue("redirect_uri") + "/?code=bad&state=wrong")));
+        QTest::qWait(100);
+        QCOMPARE(g.status(), "waiting");
+        net.get(QNetworkRequest(QUrl(q.queryItemValue("redirect_uri") + "/?code=good&state=" + q.queryItemValue("state"))));
+        QTRY_COMPARE(g.status(), "ok");
+        QCOMPARE(g.calendars().size(), 2);
+        QCOMPARE(events.last()[0].toList().size(), 3);
+        QVERIFY(!asked.filter("pageToken=p%2B2").isEmpty());
+        QVERIFY(!(QFile::permissions(dir.filePath("google.json")) & QFile::ReadOther));
+
+        g.add("me@x", "Gym 10:00", "2026-05-04", "weekly", "Gym", QDateTime(QDate(2026, 5, 4), QTime(10, 0)), QDateTime(QDate(2026, 5, 4), QTime(11, 0)));
+        QTRY_VERIFY(!added.isEmpty());
+        const auto o = QJsonDocument::fromJson(added).object();
+        QCOMPARE(o["recurrence"].toArray()[0].toString(), "RRULE:FREQ=WEEKLY");
+        QVERIFY(QDateTime::fromString(o["start"].toObject()["dateTime"].toString(), Qt::ISODate).isValid());
+        QTRY_VERIFY(events.size() > 1);
+
+        // A restart finds the account again.
+        {
+            Google again(dir.path(), base, base);
+            again.refresh();
+            QTRY_COMPARE(again.status(), "ok");
+        }
+        server.close();
+        QSignalSpy failed(&g, &Google::addFailed);
+        g.add("me@x", "Lost 10:00", "2026-05-04", "", "Lost", {}, {});
+        QVERIFY(failed.wait(5000));
+        g.signOut();
+        QCOMPARE(g.status(), "ready");
+        QVERIFY(events.last()[0].toList().isEmpty());
+        QVERIFY(QFile(dir.filePath("google.json")).exists());
+        QFile stored(dir.filePath("google.json"));
+        QVERIFY(stored.open(QIODevice::ReadOnly));
+        QVERIFY(!stored.readAll().contains("\"ref\""));
     }
 
     void trayKeepsPathsOnly()

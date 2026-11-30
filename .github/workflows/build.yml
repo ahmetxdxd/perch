@@ -1,0 +1,14 @@
+name: build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - run: pacman -Syu --noconfirm --needed git rust cmake ninja gcc qt6-base qt6-declarative qt6-wayland layer-shell-qt kcalendarcore kwindowsystem dbus
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
+      - run: cmake -S ui -B build -G Ninja && cmake --build build
+      - run: dbus-run-session -- ctest --test-dir build --output-on-failure

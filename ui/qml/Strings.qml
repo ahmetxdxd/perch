@@ -6,6 +6,9 @@ QtObject {
     // A text with a number, with its own form for one
     function count(key, n) { return tr(n === 1 ? key + ".one" : key).replace("%1", n); }
 
+    // Choices for Chips
+    function options(ids, prefix) { return ids.map(id => ({ id: id, label: tr(prefix + id) })); }
+
     readonly property var table: ({
         "tab.home": "Home", "tab.agents": "Agents", "tab.ask": "Ask", "tab.media": "Media",
         "tab.calendar": "Calendar", "tab.tools": "Tools", "tab.focus": "Focus", "tab.system": "System", "tab.settings": "Settings",

@@ -11,8 +11,11 @@ any command  ──▶  perch-hook wrap  ─────────────
 | `common/` | Rust | paths, `/proc` helpers |
 | `daemon/` | Rust | `perchd`: the state of all sessions, open questions, instructions |
 | `hook/` | Rust | `perch-hook`: called by the agents; installs and removes hooks |
-| `ui/src/` | C++ | `perch`: one header per service (media, volume, KWin, clipboard, ...) |
-| `ui/qml/` | QML | the island; `Main.qml` is the window, `*Page.qml` are the tabs |
+| `ui/src/app.h` | C++ | `App`: owns the services and the window and connects them |
+| `ui/src/agents/` | C++ | sessions, questions to agents (`agentcmd.h` starts them), actions |
+| `ui/src/desktop/` | C++ | KWin, volume, radios, clipboard, tray, notifications, D-Bus |
+| `ui/src/media/`, `ui/src/time/` | C++ | players, lyrics, covers; calendar, Google, weather, focus, note |
+| `ui/qml/` | QML | `Main.qml` is the window; `island/`, `pages/`, `settings/`, `controls/` |
 
 ## Protocol
 
@@ -34,15 +37,23 @@ Claude Code's `PermissionRequest` hook runs while its dialog is on the screen. `
 forwards the question; whichever answers first wins. Without an island, after five minutes,
 or with *In terminal*, the hook returns nothing and the dialog remains.
 
+## Actions
+
+`actions.h` keeps them in `~/.config/perch/actions.json` and runs up to three at once. Values reach
+shell commands only as arguments and variables, never as part of the command. In prompts,
+`fill` wraps what others wrote into `<data>`. `rclone` runs with `--suffix`, so nothing is overwritten.
+
 ## Interface
 
-Services are C++ objects known to QML by the names given in `main.cpp`. Settings are listed
+Services are C++ objects, one per header, known to QML by the names given in `app.h`. Settings are listed
 in `settings.h`; QML reads and writes them as `settings.<name>`. All texts are in
-`Strings.qml`. `Theme.qml` turns a theme and the user's choices into the colours everything uses.
+`Strings.qml`. The singleton `Theme` turns a theme and the user's choices into the colours everything uses.
 
 `SettingsPage.qml` is shown both in the island and in `SettingsWindow.qml`. A widget for Home
 needs an entry in `sizesOf` and `useful` (`HomePage.qml`), a component in `HomeWidget.qml` and
 its name in `Strings.qml`.
+
+A section of the settings is one file, named in `SettingsPage.qml`.
 
 The window is a layer surface of fixed size. `WindowHelper::setShape` limits its input to the
 island, so clicks beside it reach the windows below. Hover handlers belong on the island's

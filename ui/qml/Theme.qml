@@ -1,13 +1,14 @@
+pragma Singleton
 import QtQuick
 
 // The colours, shapes and speeds of the interface: a theme, changed by the user's own choices.
 QtObject {
     id: t
-    property string name: "glass"
+    readonly property string name: settings.theme
     // Accent colour: "theme" = the theme's own, "system" = the desktop's, "cover" = from the
     // cover of the song that plays, "custom" = accentCustom
-    property string accentMode: "theme"
-    property color accentCustom: "#d97757"
+    readonly property string accentMode: settings.accentMode
+    readonly property color accentCustom: settings.accentColor
     readonly property SystemPalette sysPal: SystemPalette { colorGroup: SystemPalette.Active }
     readonly property bool coverOn: cover.ok && mpris.available
     readonly property bool accentOverride: accentMode === "system" || accentMode === "custom" || (accentMode === "cover" && coverOn)
@@ -83,6 +84,11 @@ QtObject {
     function mix(a, b, f) { return Qt.rgba(a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f, 1); }
     // Readable text on a colour
     function contrast(c) { return luma(c) > 0.6 ? "#111111" : "#ffffff"; }
+    // Seconds as minutes and seconds
+    function duration(sec) {
+        var m = Math.floor(sec / 60), s = sec % 60;
+        return m + ":" + (s < 10 ? "0" : "") + s;
+    }
     // Corner radius in the style of the theme
     function round(r) { return pixel ? 0 : name === "terminal" ? Math.min(r, 3) : settings.radius >= 0 && settings.radius < 8 ? Math.min(r, settings.radius) : r; }
     function stateColor(st) {

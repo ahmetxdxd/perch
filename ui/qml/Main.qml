@@ -38,7 +38,7 @@ Window {
     // While something is dragged or typed, the island neither closes nor changes tabs.
     readonly property bool dragging: tabBar.dragging || settingsPage.reordering || homePage.editing
     readonly property bool editing: active && activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
-    readonly property bool held: hover.hovered || settingsPage.busy || editing || dragging || drop.containsDrag || toolsPage.zoneDrag
+    readonly property bool held: hover.hovered || windowHelper.choosing || editing || dragging || drop.containsDrag || toolsPage.zoneDrag
     readonly property bool sysAny: settings.sysCpu || settings.sysRam || settings.sysDisk || settings.sysNet || settings.sysTemp
 
     // Puts a new order of some entries into the full list, leaving the others in place.
@@ -82,8 +82,6 @@ Window {
     // A click into another window ends typing.
     onActiveChanged: if (!active) island.forceActiveFocus()
 
-    Theme { id: appTheme; name: settings.theme; accentMode: settings.accentMode; accentCustom: settings.accentColor }
-
     // Only measured while somebody looks
     Binding { target: agentScan; property: "active"; value: root.open && (root.tab === "agents" || root.tab === "settings") }
     Binding { target: radios; property: "active"; value: root.open && root.tab === "home" && settings.showRadios }
@@ -96,7 +94,11 @@ Window {
     }
 
     // ---- from the tray, shortcuts and the command line ----
-    function openTab(id) {
+    // Also a part of a page: "settings:calendar", "tools:actions"
+    function openTab(name) {
+        var id = name.split(":")[0], part = name.split(":")[1] || "";
+        if (id === "settings" && settingsPage.sections.indexOf(part) >= 0) settingsPage.section = part;
+        if (id === "tools" && part !== "") settings.toolsView = part;
         userHidden = false;
         open = true;
         if (tabIds.indexOf(id) >= 0) tab = id;
@@ -115,7 +117,7 @@ Window {
             item.requestActivate();
             root.open = false;
         }
-        sourceComponent: SettingsWindow { theme: appTheme; onClosed: settingsLoader.active = false }
+        sourceComponent: SettingsWindow { onClosed: settingsLoader.active = false }
     }
     function toggle() {
         if (open) open = false;
@@ -147,7 +149,7 @@ Window {
             if (!settings.peekAgents || !settings.showAgents) return;
             var text = s.state === "done" ? s.reply.replace(/[*_`#]/g, "") : s.detail;
             root.showPeek({ agent: s.agent, state: s.state, tab: "agents", level: s.state === "done" ? 1 : 2,
-                            title: appTheme.agentName(s.agent) + " " + i18n.tr("peek." + s.state),
+                            title: Theme.agentName(s.agent) + " " + i18n.tr("peek." + s.state),
                             text: (text || s.project).replace(/\s+/g, " ") });
         }
     }
@@ -223,129 +225,9 @@ Window {
         tab = tabIds[Math.max(0, Math.min(tabIds.length - 1, i + dir))];
     }
 
-    // ---- parts of the closed island ----
-    readonly property var nextEvent: {
-        var t = now.getTime(), list = calendar.upcoming.filter(e => !e.allDay && e.end > t);
-        return list.length > 0 && list[0].start - t < 12 * 3600000 ? list[0] : null;
-    }
-    function islandPartVisible(id) {
-        if (settings.islandHidden.indexOf(id) >= 0) return false;
-        switch (id) {
-        case "date": return true;
-        case "event": return settings.showCalendar && nextEvent !== null;
-        case "lyrics": return settings.showMedia && settings.lyrics && mpris.playing && lyrics.status === "ok";
-        case "agents": return settings.showAgents;
-        case "clock": return settings.showClock;
-        case "focus": return focusTimer.running;
-        case "media": return settings.showMedia && mpris.playing;
-        case "weather": return settings.showWeather && weather.ok;
-        case "battery": return settings.showBattery && battery.present;
-        case "actions": return actions.running > 0;
-        case "system": return settings.systemInIsland && sysAny;
-        }
-        return false;
-    }
-    readonly property var islandParts: ({ agents: partAgents, clock: partClock, date: partDate, event: partEvent, focus: partFocus, media: partMedia, lyrics: partLyrics,
-                                          weather: partWeather, battery: partBattery, system: partSystem, actions: partActions })
-    Component {
-        id: partAgents
-        Row {
-            spacing: 7
-            Repeater {
-                model: bridge.sessions
-                delegate: AgentChar {
-                    required property string session
-                    anchors.verticalCenter: parent.verticalCenter
-                    theme: appTheme
-                    visible: bridge.focusKey === "" || bridge.focusKey === agent + "/" + session
-                             || agentState === "waiting" || agentState === "error"
-                }
-            }
-            // Somebody is always home.
-            AgentChar { anchors.verticalCenter: parent.verticalCenter; visible: bridge.count === 0; theme: appTheme; agent: ""; agentState: "idle" }
-            // What matters most right now. Fixed width, so that the island stays calm.
-            Text {
-                readonly property var h: bridge.headline
-                visible: h.state !== undefined
-                anchors.verticalCenter: parent.verticalCenter
-                width: visible ? 150 : 0
-                leftPadding: 3
-                text: h.state === undefined ? "" : h.detail || i18n.tr("state." + h.state)
-                textFormat: Text.PlainText
-                maximumLineCount: 1
-                color: h.state === "waiting" || h.state === "error" ? appTheme.stateColor(h.state) : appTheme.dim
-                font.family: appTheme.font
-                font.pixelSize: 12
-                elide: Text.ElideRight
-            }
-        }
-    }
-    Component { id: partClock; ClockWidget { theme: appTheme; now: root.now } }
-    Component {
-        id: partFocus
-        Row {
-            spacing: 4
-            Icon { anchors.verticalCenter: parent.verticalCenter; name: focusTimer.phase === "break" ? "coffee" : "focus"; size: 13; color: focusTimer.phase === "break" ? appTheme.ok : appTheme.accent }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: focusPage.clock(focusTimer.remaining)
-                color: focusTimer.paused ? appTheme.dim : appTheme.text
-                font.family: appTheme.font
-                font.pixelSize: 12
-                font.features: { "tnum": 1 }
-            }
-        }
-    }
-    Component {
-        id: partMedia
-        Row {
-            spacing: 7
-            CoverArt { visible: settings.mediaPart !== "bars"; anchors.verticalCenter: parent.verticalCenter; theme: appTheme; width: 22; height: 22; style: settings.coverStyle === "square" ? "square" : "circle" }
-            EqBars { visible: settings.mediaPart !== "cover"; anchors.verticalCenter: parent.verticalCenter; barColor: appTheme.accent; active: !root.open && !root.hidden && !appTheme.still && mpris.playing }
-        }
-    }
-    Component { id: partLyrics; LyricLine { theme: appTheme; pixelSize: 13; width: implicitWidth; Behavior on width { enabled: !appTheme.still; NumberAnimation { duration: appTheme.ms(260); easing.type: Easing.OutCubic } } } }
-    Component { id: partDate; Text { text: root.now.toLocaleDateString(Qt.locale("en_GB"), "ddd d"); color: appTheme.dim; font.family: appTheme.font; font.pixelSize: 12 } }
-    Component {
-        id: partEvent
-        Row {
-            id: evPart
-            readonly property var e: root.nextEvent || ({ title: "", start: 0, color: "" })
-            readonly property int minutes: Math.ceil((e.start - root.now.getTime()) / 60000)
-            spacing: 6
-            Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: appTheme.round(3); color: evPart.e.color || appTheme.accent }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: evPart.e.title; textFormat: Text.PlainText; width: Math.min(implicitWidth, 110); elide: Text.ElideRight; color: appTheme.text; font.family: appTheme.font; font.pixelSize: 12 }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: evPart.minutes <= 0 ? i18n.tr("cal.now") : evPart.minutes < 60 ? evPart.minutes + "m" : Qt.formatTime(new Date(evPart.e.start), settings.use24h ? "HH:mm" : "h:mm AP")
-                color: evPart.minutes <= 10 ? appTheme.warn : appTheme.dim
-                font.family: appTheme.font
-                font.pixelSize: 12
-            }
-        }
-    }
-    Component { id: partWeather; WeatherWidget { theme: appTheme; compact: true } }
-    Component {
-        id: partBattery
-        Row {
-            spacing: 3
-            Icon { anchors.verticalCenter: parent.verticalCenter; name: battery.charging ? "bolt" : "battery"; size: 14; color: !battery.charging && battery.percent <= 15 ? appTheme.danger : battery.charging ? appTheme.ok : appTheme.dim }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: battery.percent + "%"; color: appTheme.text; font.family: appTheme.font; font.pixelSize: 11 }
-        }
-    }
-    Component {
-        id: partActions
-        Row {
-            spacing: 5
-            Icon { anchors.verticalCenter: parent.verticalCenter; name: "bolt"; size: 13; color: appTheme.accent }
-            Text { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, 150); elide: Text.ElideRight; text: actions.progress; textFormat: Text.PlainText; color: appTheme.text; font.family: appTheme.font; font.pixelSize: 12 }
-        }
-    }
-    Component { id: partSystem; SystemSummary { theme: appTheme; compact: true } }
-
     function updateShape() {
         windowHelper.setShape(zone.x, island.y * ui, island.width * ui, island.height * ui, island.radius * ui,
-                              Math.max(0, island.y * ui), !root.hidden, appTheme.blurOn, notch);
+                              Math.max(0, island.y * ui), !root.hidden, Theme.blurOn, notch);
     }
 
     // Contains the island and the space above it. The hover handlers sit on the parent,
@@ -403,21 +285,21 @@ Window {
                  : root.tucked ? 110 : Math.max(120, collapsed.implicitWidth + 30)
             height: root.open ? root.pad + root.tabBarHeight + 12 + root.contentHeight + root.pad
                   : root.peek !== null ? (root.peek.bar !== undefined ? 38 : 54) : root.tucked ? 6 : settings.islandHeight
-            radius: appTheme.pixel ? 0 : Math.min(appTheme.radius, height / 2)
+            radius: Theme.pixel ? 0 : Math.min(Theme.radius, height / 2)
             // Attached to the edge, it grows out of it.
             topLeftRadius: root.notch ? 0 : radius
             topRightRadius: root.notch ? 0 : radius
-            color: appTheme.bg
-            border.color: root.peek !== null && root.peek.level >= 2 ? Qt.alpha(appTheme.warn, 0.6) : appTheme.border
-            border.width: appTheme.borderWidth
+            color: Theme.bg
+            border.color: root.peek !== null && root.peek.level >= 2 ? Qt.alpha(Theme.warn, 0.6) : Theme.border
+            border.width: Theme.borderWidth
             clip: true
             opacity: root.hidden ? 0 : 1
             visible: opacity > 0
             focus: true
 
-            Behavior on y { enabled: !appTheme.still; NumberAnimation { duration: appTheme.ms(180); easing.type: Easing.OutCubic } }
-            Behavior on width { enabled: !appTheme.still; SpringAnimation { spring: appTheme.spring; damping: appTheme.damping; epsilon: 0.5 } }
-            Behavior on height { enabled: !appTheme.still; SpringAnimation { spring: appTheme.spring; damping: appTheme.damping; epsilon: 0.5 } }
+            Behavior on y { enabled: !Theme.still; NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutCubic } }
+            Behavior on width { enabled: !Theme.still; SpringAnimation { spring: Theme.spring; damping: Theme.damping; epsilon: 0.5 } }
+            Behavior on height { enabled: !Theme.still; SpringAnimation { spring: Theme.spring; damping: Theme.damping; epsilon: 0.5 } }
             Behavior on opacity { NumberAnimation { duration: 180 } }
             onYChanged: root.updateShape()
             onWidthChanged: root.updateShape()
@@ -425,14 +307,13 @@ Window {
             onRadiusChanged: root.updateShape()
             Component.onCompleted: root.updateShape()
             Connections {
-                target: appTheme
+                target: Theme
                 function onBlurOnChanged() { root.updateShape(); }
             }
 
             Backdrop {
                 anchors.fill: parent
                 anchors.margins: island.border.width
-                theme: appTheme
                 radius: Math.max(0, island.radius - island.border.width)
                 topRadius: root.notch ? 0 : radius
                 running: !root.hidden && !root.tucked
@@ -446,84 +327,23 @@ Window {
             Keys.onRightPressed: root.stepTab(1)
 
             // ---- closed ----
-            Row {
+            ClosedIsland {
                 id: collapsed
                 anchors.centerIn: parent
-                spacing: settings.islandSpacing
+                now: root.now
+                moving: !root.open && !root.hidden
                 opacity: root.open || root.peek !== null || root.tucked ? 0 : 1
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: root.open ? 70 : 220; easing.type: Easing.OutCubic } }
-                Repeater {
-                    model: settings.islandOrder
-                    delegate: Loader {
-                        required property string modelData
-                        anchors.verticalCenter: parent.verticalCenter
-                        active: root.islandPartVisible(modelData)
-                        visible: active
-                        sourceComponent: root.islandParts[modelData]
-                    }
-                }
             }
 
             // ---- news ----
-            Item {
-                id: peekView
-                // Keeps the last news while fading out
-                property var p: ({ title: "", text: "" })
-                Connections {
-                    target: root
-                    function onPeekChanged() { if (root.peek !== null) peekView.p = root.peek; }
-                }
+            PeekView {
+                news: root.peek
                 anchors.fill: parent
                 opacity: root.peek !== null && !root.open ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: 160 } }
-                AgentChar {
-                    visible: peekView.p.agent !== undefined
-                    x: 22
-                    anchors.verticalCenter: parent.verticalCenter
-                    scale: 1.35
-                    theme: appTheme
-                    agent: peekView.p.agent || ""
-                    agentState: peekView.p.state || ""
-                }
-                Rectangle {
-                    visible: peekView.p.art !== undefined
-                    x: 9
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 36; height: 36
-                    radius: appTheme.round(8)
-                    color: appTheme.chip
-                    clip: true
-                    Image { id: peekArt; anchors.fill: parent; source: peekView.p.art || ""; fillMode: Image.PreserveAspectCrop; sourceSize: Qt.size(72, 72); asynchronous: true }
-                }
-                Icon {
-                    visible: peekView.p.icon !== undefined && peekArt.status !== Image.Ready
-                    x: peekView.p.bar !== undefined ? 16 : 19
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: peekView.p.icon || ""
-                    size: 18
-                    color: appTheme.accent
-                }
-                Slider {
-                    visible: peekView.p.bar !== undefined
-                    x: 46
-                    width: parent.width - x - 20
-                    anchors.verticalCenter: parent.verticalCenter
-                    theme: appTheme
-                    thick: true
-                    enabled: false
-                    value: peekView.p.bar || 0
-                }
-                Column {
-                    visible: peekView.p.bar === undefined
-                    x: 64
-                    width: parent.width - x - 20
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 1
-                    Text { width: parent.width; text: peekView.p.title; textFormat: Text.PlainText; color: appTheme.text; font.family: appTheme.font; font.pixelSize: 13; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                    Text { width: parent.width; visible: text !== ""; text: peekView.p.text; textFormat: Text.PlainText; maximumLineCount: 1; color: appTheme.dim; font.family: appTheme.font; font.pixelSize: 12; elide: Text.ElideRight }
-                }
             }
 
             // ---- open: tabs above, page below ----
@@ -557,8 +377,8 @@ Window {
                                 readonly property bool on: root.tab === tid
                                 width: on || ghost ? tabRow.implicitWidth + 24 : 42
                                 height: root.tabBarHeight
-                                radius: appTheme.round(height / 2)
-                                color: on || ghost ? appTheme.chipHover : tabHover.hovered ? appTheme.chip : "transparent"
+                                radius: Theme.round(height / 2)
+                                color: on || ghost ? Theme.chipHover : tabHover.hovered ? Theme.chip : "transparent"
                                 clip: true
                                 Behavior on width { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                                 Behavior on color { ColorAnimation { duration: 120 } }
@@ -570,14 +390,14 @@ Window {
                                         anchors.verticalCenter: parent.verticalCenter
                                         name: tabItem.tid
                                         size: 17
-                                        color: tabItem.on ? appTheme.accent : appTheme.dim
+                                        color: tabItem.on ? Theme.accent : Theme.dim
                                     }
                                     Text {
                                         visible: tabItem.on || tabItem.ghost
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: i18n.tr("tab." + tabItem.tid)
-                                        color: appTheme.text
-                                        font.family: appTheme.font
+                                        color: Theme.text
+                                        font.family: Theme.font
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
                                     }
@@ -586,7 +406,7 @@ Window {
                                     visible: !tabItem.on && tabItem.tid === "agents" && bridge.waiting > 0
                                     x: parent.width - 14; y: 5
                                     width: 7; height: 7; radius: 3.5
-                                    color: appTheme.warn
+                                    color: Theme.warn
                                 }
                                 HoverHandler {
                                     id: tabHover
@@ -601,9 +421,8 @@ Window {
                         visible: root.tab === "home"
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        theme: appTheme
                         icon: homePage.editing ? "check" : "pencil"
-                        tint: homePage.editing ? appTheme.ok : appTheme.dim
+                        tint: homePage.editing ? Theme.ok : Theme.dim
                         size: 30
                         onClicked: homePage.editing = !homePage.editing
                     }
@@ -646,8 +465,8 @@ Window {
                         x: d === 0 ? 0 : d < 0 ? -28 : 28
                         visible: opacity > 0.01
                         enabled: root.tab === pageId
-                        Behavior on opacity { NumberAnimation { duration: appTheme.ms(150) } }
-                        Behavior on x { NumberAnimation { duration: appTheme.ms(180); easing.type: Easing.OutCubic } }
+                        Behavior on opacity { NumberAnimation { duration: Theme.ms(150) } }
+                        Behavior on x { NumberAnimation { duration: Theme.ms(180); easing.type: Easing.OutCubic } }
                     }
                     component ScrollPage: Flickable {
                         id: flick
@@ -661,8 +480,8 @@ Window {
                             y: flick.visibleArea.yPosition * flick.height
                             width: 3
                             height: Math.max(16, flick.visibleArea.heightRatio * flick.height)
-                            radius: appTheme.round(1.5)
-                            color: appTheme.dim
+                            radius: Theme.round(1.5)
+                            color: Theme.dim
                             opacity: flick.moving ? 0.8 : 0.35
                             Behavior on opacity { NumberAnimation { duration: 200 } }
                         }
@@ -672,14 +491,14 @@ Window {
                         pageId: "home"
                         ScrollPage {
                             contentHeight: homePage.implicitHeight
-                            HomePage { id: homePage; theme: appTheme; now: root.now; width: pages.width; onOpenTab: id => { if (root.tabIds.indexOf(id) >= 0) root.tab = id; } }
+                            HomePage { id: homePage; now: root.now; width: pages.width; onOpenTab: id => { if (root.tabIds.indexOf(id) >= 0) root.tab = id; } }
                         }
                     }
                     Page {
                         pageId: "agents"
                         ScrollPage {
                             contentHeight: agentsPage.implicitHeight
-                            AgentsPage { id: agentsPage; theme: appTheme; width: pages.width - 8 }
+                            AgentsPage { id: agentsPage; width: pages.width - 8 }
                         }
                     }
                     Page {
@@ -687,7 +506,6 @@ Window {
                         pageId: "ask"
                         AskPage {
                             id: askPage
-                            theme: appTheme
                             anchors.fill: parent
                             shown: askHolder.shown
                             // The island steps aside for the picture and comes back with it.
@@ -702,14 +520,13 @@ Window {
                     Page {
                         id: mediaHolder
                         pageId: "media"
-                        MediaPage { id: mediaPage; theme: appTheme; anchors.fill: parent; shown: mediaHolder.shown }
+                        MediaPage { id: mediaPage; anchors.fill: parent; shown: mediaHolder.shown }
                     }
                     Page {
                         id: calendarHolder
                         pageId: "calendar"
                         CalendarPage {
                             id: calendarPage
-                            theme: appTheme
                             now: root.now
                             anchors.fill: parent
                             shown: calendarHolder.shown
@@ -718,21 +535,21 @@ Window {
                     }
                     Page {
                         pageId: "tools"
-                        ToolsPage { id: toolsPage; theme: appTheme; anchors.fill: parent; dropping: drop.containsDrag; onAskWanted: root.openTab("ask") }
+                        ToolsPage { id: toolsPage; anchors.fill: parent; dropping: drop.containsDrag; onAskWanted: root.openTab("ask") }
                     }
                     Page {
                         pageId: "focus"
-                        FocusPage { id: focusPage; theme: appTheme; anchors.fill: parent }
+                        FocusPage { id: focusPage; anchors.fill: parent }
                     }
                     Page {
                         pageId: "system"
-                        SystemPage { id: systemPage; theme: appTheme; width: parent.width - 8; anchors.verticalCenter: parent.verticalCenter }
+                        SystemPage { id: systemPage; width: parent.width - 8; anchors.verticalCenter: parent.verticalCenter }
                     }
                     Page {
                         pageId: "settings"
                         ScrollPage {
                             contentHeight: settingsPage.implicitHeight + 4
-                            SettingsPage { id: settingsPage; theme: appTheme; width: pages.width - 12; onWindowWanted: root.openSettings() }
+                            SettingsPage { id: settingsPage; width: pages.width - 12; onWindowWanted: root.openSettings() }
                         }
                     }
                 }

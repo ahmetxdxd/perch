@@ -18,77 +18,106 @@ qt_policy(SET QTP0004 NEW)
 
 qt_add_executable(perch
     src/main.cpp
-    src/actions.h
-    src/agentcmd.h
-    src/agentscan.h
-    src/assistant.h
-    src/battery.h
-    src/bridge.h
-    src/calendar.h
-    src/clipboard.h
-    src/cover.h
-    src/dbusapi.h
-    src/filetray.h
-    src/focus.h
-    src/google.h
-    src/kwin.h
-    src/lyrics.h
-    src/mpris.h
-    src/notes.h
-    src/notifier.h
-    src/radios.h
-    src/sessionmodel.h
+    src/app.h
+    src/cli.h
+    src/agents/actions.h
+    src/agents/agentcmd.h
+    src/agents/agentscan.h
+    src/agents/assistant.h
+    src/agents/bridge.h
+    src/agents/sessionmodel.h
+    src/desktop/battery.h
+    src/desktop/clipboard.h
+    src/desktop/dbusapi.h
+    src/desktop/filetray.h
+    src/desktop/kwin.h
+    src/desktop/notifier.h
+    src/desktop/radios.h
+    src/desktop/sysinfo.h
+    src/desktop/tray.h
+    src/desktop/volume.h
+    src/desktop/windowhelper.h
+    src/media/cover.h
+    src/media/lyrics.h
+    src/media/mpris.h
     src/settings.h
-    src/sysinfo.h
-    src/tray.h
-    src/volume.h
-    src/weather.h
-    src/windowhelper.h
+    src/time/calendar.h
+    src/time/focus.h
+    src/time/google.h
+    src/time/notes.h
+    src/time/weather.h
 )
-qt_add_qml_module(perch
-    URI Perch
-    VERSION 1.0
-    QML_FILES
-        qml/ActionEditor.qml
-        qml/ActionMenu.qml
-        qml/AgentChar.qml
-        qml/AgentsPage.qml
-        qml/AskCard.qml
-        qml/AskPage.qml
-        qml/Chips.qml
-        qml/Backdrop.qml
-        qml/CalendarPage.qml
-        qml/ClockWidget.qml
-        qml/ColorRow.qml
-        qml/CoverArt.qml
-        qml/Effects.qml
-        qml/EqBars.qml
-        qml/Field.qml
-        qml/FocusPage.qml
-        qml/HomePage.qml
-        qml/HomeWidget.qml
-        qml/Icon.qml
-        qml/LyricLine.qml
-        qml/LyricsView.qml
-        qml/MonthGrid.qml
-        qml/IconButton.qml
-        qml/Main.qml
-        qml/MediaPage.qml
-        qml/PixelText.qml
-        qml/ReorderRow.qml
-        qml/SettingsPage.qml
-        qml/SettingsWindow.qml
-        qml/Slider.qml
-        qml/StateAnim.qml
-        qml/Strings.qml
-        qml/SystemPage.qml
-        qml/SystemSummary.qml
-        qml/TextButton.qml
-        qml/Theme.qml
-        qml/Toggle.qml
-        qml/ToolsPage.qml
-        qml/WeatherWidget.qml
+set(qml_files
+    qml/Main.qml
+    qml/Strings.qml
+    qml/Theme.qml
+    qml/controls/Chips.qml
+    qml/controls/ColorRow.qml
+    qml/controls/Field.qml
+    qml/controls/Icon.qml
+    qml/controls/IconButton.qml
+    qml/controls/PixelText.qml
+    qml/controls/ReorderRow.qml
+    qml/controls/Slider.qml
+    qml/controls/TextButton.qml
+    qml/controls/Toggle.qml
+    qml/island/AgentChar.qml
+    qml/island/Backdrop.qml
+    qml/island/ClockWidget.qml
+    qml/island/ClosedIsland.qml
+    qml/island/CoverArt.qml
+    qml/island/Effects.qml
+    qml/island/EqBars.qml
+    qml/island/LyricLine.qml
+    qml/island/PeekView.qml
+    qml/island/StateAnim.qml
+    qml/island/SystemSummary.qml
+    qml/island/WeatherWidget.qml
+    qml/pages/ActionMenu.qml
+    qml/pages/AgentsPage.qml
+    qml/pages/AskCard.qml
+    qml/pages/AskPage.qml
+    qml/pages/CalendarPage.qml
+    qml/pages/FocusPage.qml
+    qml/pages/HomePage.qml
+    qml/pages/HomeWidget.qml
+    qml/pages/LyricsView.qml
+    qml/pages/MediaPage.qml
+    qml/pages/MonthGrid.qml
+    qml/pages/SystemPage.qml
+    qml/pages/ToolsPage.qml
+    qml/settings/ActionEditor.qml
+    qml/settings/ActionsSection.qml
+    qml/settings/AgentsSection.qml
+    qml/settings/CalendarSection.qml
+    qml/settings/CharacterSection.qml
+    qml/settings/ChipSetting.qml
+    qml/settings/ClockSection.qml
+    qml/settings/ColorSetting.qml
+    qml/settings/HomeSection.qml
+    qml/settings/IslandSection.qml
+    qml/settings/LookSection.qml
+    qml/settings/MoreSection.qml
+    qml/settings/MusicSection.qml
+    qml/settings/NumberSetting.qml
+    qml/settings/PagesSection.qml
+    qml/settings/SettingHeading.qml
+    qml/settings/SettingHint.qml
+    qml/settings/SettingLabel.qml
+    qml/settings/SettingsPage.qml
+    qml/settings/SettingsWindow.qml
+    qml/settings/SoundSetting.qml
+    qml/settings/SwitchGrid.qml
+    qml/settings/SwitchSetting.qml
 )
+# All types belong to one module, whatever folder they are in.
+foreach(file IN LISTS qml_files)
+    get_filename_component(name ${file} NAME)
+    set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${name})
+endforeach()
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+qt_add_qml_module(perch URI Perch VERSION 1.0 QML_FILES ${qml_files})
+target_include_directories(perch PRIVATE src)
 target_compile_definitions(perch PRIVATE
     PERCH_VERSION="${PROJECT_VERSION}"
     QT_NO_CAST_FROM_BYTEARRAY
@@ -109,20 +138,20 @@ if(BUILD_TESTING)
     if(Qt6Test_FOUND)
         qt_add_executable(perch_tests
             tests/tests.cpp
-            src/actions.h
-            src/assistant.h
-            src/calendar.h
-            src/clipboard.h
-            src/cover.h
-            src/filetray.h
-            src/focus.h
-            src/google.h
-            src/lyrics.h
-            src/notes.h
-            src/sessionmodel.h
+            src/agents/actions.h
+            src/agents/assistant.h
+            src/agents/sessionmodel.h
+            src/desktop/clipboard.h
+            src/desktop/filetray.h
+            src/desktop/volume.h
+            src/media/cover.h
+            src/media/lyrics.h
             src/settings.h
-            src/volume.h
-            src/weather.h
+            src/time/calendar.h
+            src/time/focus.h
+            src/time/google.h
+            src/time/notes.h
+            src/time/weather.h
         )
         target_include_directories(perch_tests PRIVATE src)
         target_compile_definitions(perch_tests PRIVATE PERCH_VERSION="${PROJECT_VERSION}")
