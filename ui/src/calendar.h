@@ -24,7 +24,7 @@
 
 // Events from iCalendar addresses (Google, Nextcloud, iCloud, ...), from .ics files and
 // folders, and the user's own ones, which are kept in ~/.local/share/perch/calendar.ics.
-// Nothing is ever written to the other calendars.
+// Events of a Google account come from google.h. Nothing is ever written to the others.
 class Calendar : public QObject {
     Q_OBJECT
     Q_PROPERTY(int revision READ revision NOTIFY changed)
@@ -143,14 +143,32 @@ public:
         return out;
     }
 
-    // Adds one of the user's own events from a line like "Dentist 15:00-16:00". Without a
-    // time it lasts the whole day.
+    // Events of the Google account, in the form that `between` returns
+    void setRemote(const QVariantList &events)
+    {
+        m_remote = events;
+        rebuild();
+    }
+    // The Google calendar that new events go to; empty for this computer.
+    void setTarget(const QString &calendar) { m_target = calendar; }
+
+    // Adds an event from a line like "Dentist 15:00-16:00". Without a time it lasts the
+    // whole day.
     Q_INVOKABLE bool add(const QString &line, const QString &day, const QString &repeat = {})
     {
         const QDate date = QDate::fromString(day, Qt::ISODate);
         const Entry e = parseEntry(line);
         if (!date.isValid() || e.title.isEmpty())
             return false;
+        if (m_target.isEmpty())
+            return addHere(line, day, repeat);
+        emit addWanted(m_target, line, day, repeat);
+        return true;
+    }
+    bool addHere(const QString &line, const QString &day, const QString &repeat)
+    {
+        const QDate date = QDate::fromString(day, Qt::ISODate);
+        const Entry e = parseEntry(line);
         KCalendarCore::Event::Ptr ev(new KCalendarCore::Event);
         ev->setSummary(e.title);
         if (e.from.isValid()) {
@@ -178,8 +196,10 @@ public:
         rebuild();
         return true;
     }
-    Q_INVOKABLE void remove(const QString &uid)
+    Q_INVOKABLE void remove(const QString &uid, const QString &calendar = {})
     {
+        if (!calendar.isEmpty())
+            return emit removeWanted(calendar, uid);
         if (auto ev = m_own->event(uid)) {
             m_own->deleteEvent(ev);
             save();
@@ -279,6 +299,8 @@ public:
 signals:
     void changed();
     void reminder(const QVariantMap &event);
+    void addWanted(const QString &calendar, const QString &line, const QString &day, const QString &repeat);
+    void removeWanted(const QString &calendar, const QString &uid);
 
 private:
     using Ptr = KCalendarCore::MemoryCalendar::Ptr;
@@ -403,6 +425,12 @@ private:
         for (const auto &s : m_sources)
             for (const auto &c : s.calendars)
                 collect(c, s.name, s.color, false, from, to, out);
+        const double first = double(from.toMSecsSinceEpoch()), last = double(to.toMSecsSinceEpoch());
+        for (const auto &v : m_remote) {
+            const double start = v.toMap()["start"].toDouble(), end = v.toMap()["end"].toDouble();
+            if (start < last && (end > first || (end == start && start >= first)))
+                out << v;
+        }
         std::stable_sort(out.begin(), out.end(), [](const QVariant &a, const QVariant &b) {
             const auto x = a.toMap(), y = b.toMap();
             if (x["allDay"].toBool() != y["allDay"].toBool())
@@ -497,10 +525,10 @@ private:
 
     QNetworkAccessManager m_net;
     QTimer m_refresh, m_minute;
-    QString m_file, m_cache, m_ownColor = "#4f8cff";
+    QString m_file, m_cache, m_target, m_ownColor = "#4f8cff";
     Ptr m_own;
     QList<Source> m_sources;
-    QVariantList m_upcoming;
+    QVariantList m_upcoming, m_remote;
     QVariantMap m_status;
     QSet<QString> m_reminded;
     int m_revision = 0, m_before = 10;

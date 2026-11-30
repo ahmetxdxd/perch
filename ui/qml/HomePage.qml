@@ -17,7 +17,7 @@ Item {
         month: ["large"], media: ["wide", "large"], lyrics: ["wide", "large"], volume: ["wide"], wifi: ["small", "wide"],
         bluetooth: ["small", "wide"], limits: ["wide"], agents: ["wide", "large"], focus: ["small", "wide"], battery: ["small"],
         system: ["small", "wide"], note: ["wide", "large"], links: ["wide", "large"], clipboard: ["wide", "large"],
-        files: ["small", "wide"], world: ["wide", "large"], mascot: ["small", "large"]
+        files: ["small", "wide"], actions: ["wide", "large"], world: ["wide", "large"], mascot: ["small", "large"]
     })
     readonly property var presets: ({
         everyday: ["clock:wide", "wifi:small", "bluetooth:small", "weather:wide", "volume:wide", "event:wide", "media:wide", "limits:wide", "focus:small", "battery:small"],
@@ -46,6 +46,7 @@ Item {
         case "system": return settings.showSystem;
         case "focus": return settings.showFocus;
         case "note": case "clipboard": case "files": return settings.showTools;
+        case "actions": return actions.list.length > 0;
         case "links": return settings.links.length > 0;
         }
         return true;

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(perch VERSION 1.1.0 LANGUAGES CXX)
+project(perch VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +18,8 @@ qt_policy(SET QTP0004 NEW)
 
 qt_add_executable(perch
     src/main.cpp
+    src/actions.h
+    src/agentcmd.h
     src/agentscan.h
     src/assistant.h
     src/battery.h
@@ -28,6 +30,7 @@ qt_add_executable(perch
     src/dbusapi.h
     src/filetray.h
     src/focus.h
+    src/google.h
     src/kwin.h
     src/lyrics.h
     src/mpris.h
@@ -46,6 +49,8 @@ qt_add_qml_module(perch
     URI Perch
     VERSION 1.0
     QML_FILES
+        qml/ActionEditor.qml
+        qml/ActionMenu.qml
         qml/AgentChar.qml
         qml/AgentsPage.qml
         qml/AskCard.qml
@@ -104,12 +109,14 @@ if(BUILD_TESTING)
     if(Qt6Test_FOUND)
         qt_add_executable(perch_tests
             tests/tests.cpp
+            src/actions.h
             src/assistant.h
             src/calendar.h
             src/clipboard.h
             src/cover.h
             src/filetray.h
             src/focus.h
+            src/google.h
             src/lyrics.h
             src/notes.h
             src/sessionmodel.h

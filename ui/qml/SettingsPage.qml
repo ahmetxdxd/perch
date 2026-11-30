@@ -16,7 +16,7 @@ Column {
         busy = false;
         return p;
     }
-    readonly property var sections: ["look", "character", "island", "home", "pages", "clock", "calendar", "music", "agents", "more"]
+    readonly property var sections: ["look", "character", "island", "home", "pages", "clock", "calendar", "music", "actions", "agents", "more"]
     readonly property bool reordering: islandRow.dragging
     readonly property int labelW: 138
     readonly property int colW: (width - 28) / 2
@@ -491,6 +491,96 @@ Column {
         }
     }
 
+    // ---- actions ----
+    onSectionChanged: if (section === "actions") actions.refresh()
+    Column {
+        id: act
+        property var editing: null
+        visible: s.section === "actions"
+        width: s.width
+        spacing: 8
+        Hint { text: i18n.tr("act.intro") }
+        Repeater {
+            model: act.editing === null ? actions.list : []
+            delegate: Rectangle {
+                id: actRow
+                required property var modelData
+                width: s.width; height: 40
+                radius: s.theme.round(10)
+                color: actHover.hovered ? s.theme.chipHover : s.theme.chip
+                HoverHandler { id: actHover }
+                TapHandler { onTapped: act.editing = actRow.modelData }
+                Icon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: actRow.modelData.icon; size: 17; color: s.theme.accent }
+                Label { x: 40; anchors.verticalCenter: parent.verticalCenter; width: 200; text: actRow.modelData.name }
+                Text { x: 248; anchors.verticalCenter: parent.verticalCenter; text: i18n.tr("when." + actRow.modelData.when) + " → " + i18n.tr("kind." + actRow.modelData.kind); color: s.theme.dim; font.family: s.theme.font; font.pixelSize: 11 }
+                Row {
+                    visible: actHover.hovered
+                    anchors.right: parent.right
+                    anchors.rightMargin: 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    IconButton { theme: s.theme; icon: "chevron"; size: 26; iconSize: 14; rotation: 180; tint: s.theme.dim; onClicked: actions.move(actRow.modelData.id, -1) }
+                    IconButton { theme: s.theme; icon: "chevron"; size: 26; iconSize: 14; tint: s.theme.dim; onClicked: actions.move(actRow.modelData.id, 1) }
+                    IconButton { theme: s.theme; icon: "trash"; size: 26; iconSize: 14; tint: s.theme.danger; onClicked: actions.remove(actRow.modelData.id) }
+                }
+            }
+        }
+        TextButton {
+            visible: act.editing === null
+            theme: s.theme
+            icon: "plus"
+            text: i18n.tr("act.new")
+            onClicked: act.editing = { icon: "bolt", when: "manual", kind: "agent", agent: actions.agents.length > 0 ? actions.agents[0].id : "", minutes: 15, at: "09:00" }
+        }
+        Loader {
+            active: act.editing !== null
+            visible: active
+            width: s.width
+            sourceComponent: ActionEditor {
+                theme: s.theme
+                Component.onCompleted: action = act.editing
+                onSaved: a => { actions.save(a); act.editing = null; }
+                onCancelled: act.editing = null
+            }
+        }
+        Heading { visible: act.editing === null && actions.presets.length > 0; text: i18n.tr("act.presets") }
+        Flow {
+            visible: act.editing === null
+            width: s.width
+            spacing: 6
+            Repeater {
+                model: actions.presets
+                TextButton {
+                    required property var modelData
+                    theme: s.theme
+                    icon: modelData.icon
+                    text: modelData.name
+                    // Opens the form, so that nothing starts to act unseen.
+                    onClicked: act.editing = modelData
+                }
+            }
+        }
+        Heading { visible: act.editing === null; text: i18n.tr("act.clouds") }
+        Row {
+            visible: act.editing === null && actions.hasRclone
+            spacing: 8
+            TextButton { theme: s.theme; icon: "plus"; text: "Google Drive"; onClicked: actions.connectDrive("drive") }
+            TextButton { theme: s.theme; icon: "plus"; text: "Dropbox"; onClicked: actions.connectDrive("dropbox") }
+        }
+        Hint { visible: act.editing === null; text: !actions.hasRclone ? i18n.tr("act.noRclone") : actions.drives.length > 0 ? i18n.tr("act.drives").replace("%1", actions.drives.map(d => d.slice(0, -1)).join(", ")) : i18n.tr("act.noDrive") }
+        ChipRow {
+            visible: act.editing === null
+            label: i18n.tr("act.drop")
+            current: settings.dropAction
+            options: [{ id: "", label: i18n.tr("act.keep") }].concat(actions.list.filter(a => a.when === "files").map(a => ({ id: a.id, label: a.name })))
+            onPicked: id => settings.dropAction = id
+        }
+        Switches {
+            visible: act.editing === null
+            Switch { key: "peekActions"; label: i18n.tr("act.peek") }
+            Switch { key: "notifyActions"; label: i18n.tr("act.notify") }
+        }
+    }
+
     // ---- agents ----
     Column {
         visible: s.section === "agents"
@@ -621,6 +711,38 @@ Column {
         visible: s.section === "calendar"
         width: s.width
         spacing: 10
+        Heading { text: i18n.tr("set.google") }
+        Row {
+            spacing: 8
+            TextButton { theme: s.theme; visible: google.status === "none"; text: i18n.tr("google.client"); primary: true; tint: s.theme.accent; onClicked: { var p = s.pick(() => windowHelper.pickJson(i18n.tr("google.client"))); if (p !== "") google.loadClient(p); } }
+            TextButton { theme: s.theme; visible: google.status === "none"; icon: "link"; text: i18n.tr("google.console"); onClicked: Qt.openUrlExternally("https://console.cloud.google.com/auth/clients") }
+            TextButton { theme: s.theme; visible: google.status === "ready" || google.status === "expired"; text: i18n.tr("google.signIn"); primary: true; tint: s.theme.accent; onClicked: google.signIn() }
+            TextButton { theme: s.theme; visible: google.status === "waiting"; text: i18n.tr("act.cancel"); onClicked: google.cancelSignIn() }
+            TextButton { theme: s.theme; visible: google.calendars.length > 0; text: i18n.tr("google.signOut"); onClicked: google.signOut() }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: google.status === "none" || google.status === "ready" ? "" : i18n.tr("google." + google.status); color: google.status === "ok" ? s.theme.ok : google.status === "expired" ? s.theme.danger : s.theme.dim; font.family: s.theme.font; font.pixelSize: 11 }
+        }
+        Hint { visible: text !== ""; text: google.message !== "" ? google.message : google.status === "none" ? i18n.tr("google.hint") : ""; color: google.message !== "" ? s.theme.warn : s.theme.dim }
+        Switches {
+            visible: google.calendars.length > 0
+            Repeater {
+                model: google.calendars
+                Toggle {
+                    required property var modelData
+                    width: s.colW
+                    theme: s.theme
+                    label: modelData.name
+                    checked: modelData.on
+                    onToggled: v => google.show(modelData.id, v)
+                }
+            }
+        }
+        ChipRow {
+            visible: google.calendars.length > 0
+            label: i18n.tr("set.calTarget")
+            current: settings.calTarget
+            options: [{ id: "", label: i18n.tr("set.calHere") }].concat(google.calendars.filter(c => c.writable).map(c => ({ id: c.id, label: c.name })))
+            onPicked: id => settings.calTarget = id
+        }
         Heading { text: i18n.tr("set.calSources") }
         Repeater {
             model: settings.calSources

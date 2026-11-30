@@ -5,10 +5,9 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
-#include <QRegularExpression>
 #include <QTimer>
 #include <QVariantList>
-#include "agentscan.h"
+#include "agentcmd.h"
 
 // Quick questions: runs the user's own command line agent once and shows its answer.
 class Assistant : public QObject {
@@ -17,6 +16,7 @@ class Assistant : public QObject {
     Q_PROPERTY(QVariantList messages READ messages NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString attachment READ attachment NOTIFY changed)
+    Q_PROPERTY(QStringList files READ files NOTIFY changed)
 public:
     explicit Assistant(QObject *parent = nullptr) : QObject(parent)
     {
@@ -30,15 +30,15 @@ public:
     QVariantList messages() const { return m_messages; }
     bool busy() const { return m_proc != nullptr; }
     QString attachment() const { return m_attachment; }
+    QStringList files() const { return m_files; }
 
     // Finds out what can be asked; called when the page opens.
     Q_INVOKABLE void refresh()
     {
         QVariantList list;
-        for (const auto &[id, name] : {std::pair{"claude", "Claude"}, {"codex", "Codex"}, {"gemini", "Gemini"},
-                                       {"opencode", "OpenCode"}})
-            if (!AgentScan::findProgram(id).isEmpty())
-                list << QVariantMap{{"id", id}, {"label", name}};
+        for (const auto &a : AgentCommand::known())
+            if (!AgentScan::findProgram(a.id).isEmpty())
+                list << QVariantMap{{"id", a.id}, {"label", a.name}};
         for (const auto &model : std::as_const(m_models))
             list << QVariantMap{{"id", "ollama:" + model}, {"label", model}};
         if (list != m_agents) {
@@ -57,14 +57,30 @@ public:
             m_agent = agent;
             m_resume.clear();
         }
-        QString question = prompt;
-        if (!m_attachment.isEmpty() && agent == "claude")
-            question += "\n\nLook at this screenshot: " + m_attachment;
-        m_messages << QVariantMap{{"who", "user"}, {"text", prompt}, {"image", m_attachment}};
+        m_messages << QVariantMap{{"who", "user"}, {"text", prompt}, {"image", m_attachment}, {"files", m_files}};
         m_messages << QVariantMap{{"who", agent.section(':', 0, 0)}, {"text", ""}, {"error", false}};
-        const QString image = agent == "claude" ? m_attachment : QString();
+        QStringList files = m_files;
+        QString question = prompt;
+        if (!m_attachment.isEmpty() && agent == "claude") {
+            question += "\n\nLook at the screenshot.";
+            files << m_attachment;
+        }
         m_attachment.clear();
-        start(agent, question, image, dir);
+        m_files.clear();
+        start(agent, question, files, dir);
+        emit changed();
+    }
+    // Files for the next question
+    Q_INVOKABLE void attach(const QStringList &paths)
+    {
+        for (const auto &p : paths)
+            if (QFileInfo::exists(p) && !m_files.contains(p) && m_files.size() < 20)
+                m_files << p;
+        emit changed();
+    }
+    Q_INVOKABLE void detach(const QString &path)
+    {
+        m_files.removeAll(path);
         emit changed();
     }
     Q_INVOKABLE void stop()
@@ -88,6 +104,7 @@ public:
         m_messages.clear();
         m_resume.clear();
         m_attachment.clear();
+        m_files.clear();
         emit changed();
     }
     Q_INVOKABLE void dropAttachment()
@@ -121,49 +138,18 @@ public:
             p->start("sh", {"-c", "grim -g \"$(slurp)\" \"$1\"", "sh", file});
     }
 
-    static QString stripAnsi(QString s)
-    {
-        static const QRegularExpression re("\x1b(?:\\[[0-9;?]*[ -/]*[@-~]|\\][^\x07]*\x07|[@-_])|\r");
-        return s.remove(re);
-    }
-
 signals:
     void changed();
     void agentsChanged();
     void screenshotDone();
 
 private:
-    void start(const QString &agent, const QString &question, const QString &image, const QString &dir)
+    void start(const QString &agent, const QString &question, const QStringList &files, const QString &dir)
     {
-        QString program = agent.section(':', 0, 0);
-        QStringList args;
-        m_json = agent == "claude";
-        bool viaStdin = true;
-        if (agent == "claude") {
-            args << "-p" << "--output-format" << "stream-json" << "--verbose" << "--include-partial-messages";
-            if (!m_resume.isEmpty())
-                args << "--resume" << m_resume;
-            if (!image.isEmpty())
-                args << "--allowedTools" << "Read(/" + image + ")";
-        } else if (agent == "codex") {
-            args << "exec" << "--skip-git-repo-check" << "--sandbox" << "read-only" << "-";
-        } else if (agent == "gemini") {
-            args << "-p" << question;
-            viaStdin = false;
-        } else if (agent == "opencode") {
-            args << "run" << "--" << question;
-            viaStdin = false;
-        } else if (program == "ollama") {
-            args << "run" << agent.section(':', 1);
-        }
-
+        const auto command = AgentCommand::make(agent, question, files, false, m_resume);
+        m_json = command.json;
         m_proc = new QProcess(this);
-        auto env = QProcessEnvironment::systemEnvironment();
-        env.insert("PERCH_SKIP", "1");
-        env.insert("NO_COLOR", "1");
-        // Perch may itself have been started from inside an agent.
-        env.remove("CLAUDECODE");
-        m_proc->setProcessEnvironment(env);
+        m_proc->setProcessEnvironment(AgentCommand::environment());
         m_proc->setWorkingDirectory(!dir.isEmpty() && QDir(dir).exists() ? dir : QDir::homePath());
         m_buffer.clear();
         m_errors.clear();
@@ -178,10 +164,8 @@ private:
                 finish(127);
             }
         });
-        const QString path = AgentScan::findProgram(program);
-        m_proc->start(path.isEmpty() ? program : path, args);
-        if (viaStdin)
-            m_proc->write(question.toUtf8());
+        m_proc->start(command.program, command.args);
+        m_proc->write(command.input);
         m_proc->closeWriteChannel();
     }
 
@@ -189,7 +173,7 @@ private:
     {
         if (!m_json) {
             m_buffer += data;
-            return setAnswer(stripAnsi(QString::fromUtf8(m_buffer)).trimmed());
+            return setAnswer(AgentCommand::stripAnsi(QString::fromUtf8(m_buffer)).trimmed());
         }
         m_buffer += data;
         qsizetype nl;
@@ -216,8 +200,13 @@ private:
         auto *p = m_proc;
         m_proc = nullptr;
         p->deleteLater();
+        // Hermes says on stderr how to go on with the conversation.
+        static const QRegularExpression session("session_id:\\s*(\\S+)");
+        if (m_agent == "hermes")
+            if (const auto m = session.match(QString::fromUtf8(m_errors)); m.hasMatch())
+                m_resume = m.captured(1);
         if (answer().isEmpty()) {
-            const QString err = stripAnsi(QString::fromUtf8(m_errors)).trimmed();
+            const QString err = AgentCommand::stripAnsi(QString::fromUtf8(m_errors)).trimmed();
             setAnswer(err.isEmpty() ? QString("No answer (exit code %1)").arg(code) : err);
             markError();
         }
@@ -272,7 +261,7 @@ private:
     QProcess *m_proc = nullptr;
     QTimer m_flush;
     QVariantList m_agents, m_messages;
-    QStringList m_models;
+    QStringList m_models, m_files;
     QByteArray m_buffer, m_errors;
     QString m_agent, m_resume, m_attachment;
     bool m_json = false;

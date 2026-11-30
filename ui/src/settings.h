@@ -126,7 +126,7 @@ private:
     static const QList<Spec> &specs()
     {
         static const QStringList tabs{"home", "agents", "ask", "media", "calendar", "tools", "focus", "system", "settings"};
-        static const QStringList island{"agents", "clock", "date", "event", "focus", "media", "lyrics", "weather", "battery", "system"};
+        static const QStringList island{"agents", "clock", "date", "event", "focus", "media", "lyrics", "weather", "battery", "system", "actions"};
         static const QList<Spec> list{
             // ---- look ----
             {"theme", "theme", "glass", {"glass", "pixel", "minimal", "terminal", "midnight", "frost", "candy", "paper", "desktop"}},
@@ -188,6 +188,7 @@ private:
             {"peekMedia", "behavior/peekMedia", true},
             {"peekVolume", "behavior/peekVolume", true},
             {"peekEvents", "behavior/peekEvents", true},
+            {"peekActions", "behavior/peekActions", true},
             {"peekSeconds", "behavior/peekSeconds", 9, {}, 2, 30},
 
             // ---- pages ----
@@ -214,6 +215,8 @@ private:
 
             // ---- calendar ----
             {"calSources", "calendar/sources", QStringList()},
+            // Where new events go: empty for this computer, or the id of a Google calendar
+            {"calTarget", "calendar/target", ""},
             {"calOwnColor", "calendar/color", "#4f8cff"},
             {"calRemind", "calendar/remind", true},
             {"calMinutes", "calendar/minutes", 10, {}, 0, 120},
@@ -237,6 +240,7 @@ private:
             {"notifyWaiting", "notify/waiting", true},
             {"notifyDone", "notify/done", false},
             {"notifyEvents", "notify/events", true},
+            {"notifyActions", "notify/actions", true},
             {"sound", "notify/sound", false},
             {"soundWaiting", "notify/soundWaiting", "message-attention"},
             {"soundDone", "notify/soundDone", "message-new-instant"},
@@ -251,7 +255,9 @@ private:
 
             {"clipboardHistory", "tools/clipboard", true},
             {"links", "tools/links", QStringList()},
-            {"toolsView", "tools/view", "files", {"files", "clipboard", "notes"}},
+            {"toolsView", "tools/view", "files", {"files", "actions", "clipboard", "notes"}},
+            // What happens to dropped files: empty to keep them, or the id of an action
+            {"dropAction", "tools/drop", ""},
 
             {"focusMinutes", "focus/minutes", 25},
             {"breakMinutes", "focus/break", 5},

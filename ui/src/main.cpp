@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QDBusMetaType>
+#include <QDesktopServices>
 #include <QPointer>
 #include <QProcess>
 #include <QQmlApplicationEngine>
@@ -13,6 +14,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "actions.h"
 #include "agentscan.h"
 #include "assistant.h"
 #include "battery.h"
@@ -23,6 +25,7 @@
 #include "dbusapi.h"
 #include "filetray.h"
 #include "focus.h"
+#include "google.h"
 #include "kwin.h"
 #include "lyrics.h"
 #include "mpris.h"
@@ -44,6 +47,10 @@ constexpr auto kUsage = R"(usage: perch                    start the island
                                 system, settings
        perch ask [TEXT...]      ask your assistant
        perch focus [MINUTES]    start a focus round
+       perch run ACTION [FILE...]   start one of your actions
+       perch drop FILE...       put files into the tray
+       perch event LINE...      add an event for today, like: Dentist 15:00-16:00
+       perch say TEXT...        show a text for a moment
        perch settings           open the settings window
        perch hide | quit
        perch --version
@@ -66,6 +73,13 @@ void installSignalHandlers(QObject *parent)
     std::signal(SIGINT, handler);
 }
 
+QStringList absolute(QStringList files)
+{
+    for (auto &f : files)
+        f = QFileInfo(f).absoluteFilePath();
+    return files;
+}
+
 // Runs a command against the running island. Returns the exit code.
 int remote(const QStringList &args)
 {
@@ -80,12 +94,21 @@ int remote(const QStringList &args)
         ok = DbusApi::call("ask", {rest});
     else if (cmd == "focus" && (rest.isEmpty() || rest.toInt() > 0))
         ok = DbusApi::call("focus", {rest.toInt()});
+    else if (cmd == "run" && args.size() > 1)
+        ok = DbusApi::call("run", {args[1], absolute(args.mid(2))});
+    else if (cmd == "drop" && args.size() > 1)
+        ok = DbusApi::call("drop", {absolute(args.mid(1))});
+    else if (cmd == "event" && !rest.isEmpty())
+        ok = DbusApi::call("addEvent", {rest});
+    else if (cmd == "say" && !rest.isEmpty())
+        ok = DbusApi::call("say", {rest});
     else {
         std::fputs(kUsage, cmd == "--help" || cmd == "-h" ? stdout : stderr);
         return cmd == "--help" || cmd == "-h" ? 0 : 2;
     }
     if (!ok)
-        std::fputs("perch: the island is not running\n", stderr);
+        std::fputs(cmd == "run" ? "perch: no such action, or the island is not running\n"
+                                : "perch: the island is not running\n", stderr);
     return ok ? 0 : 1;
 }
 
@@ -162,6 +185,8 @@ int main(int argc, char *argv[])
     Lyrics lyrics;
     Cover cover;
     Calendar calendar;
+    Google google;
+    Actions actions;
     Volume volume;
     Weather weather;
     Battery battery;
@@ -184,6 +209,7 @@ int main(int argc, char *argv[])
         {"radios", &radios},     {"cursor", &kwin},     {"agentScan", &agentScan}, {"assistant", &assistant},
         {"clipboard", &clipboard}, {"fileTray", &fileTray}, {"notes", &notes},     {"focusTimer", &focus},
         {"windowHelper", &helper}, {"cover", &cover},       {"calendar", &calendar},
+        {"google", &google},     {"actions", &actions},
     };
     for (const auto &[name, object] : objects)
         ctx->setContextProperty(name, object);
@@ -252,6 +278,7 @@ int main(int argc, char *argv[])
     calendar.setOwnColor(settings.text("calOwnColor"));
     calendar.setReminder(settings.on("calRemind"), settings.get<int>("calMinutes"));
     calendar.setSources(settings.get<QStringList>("calSources"));
+    calendar.setTarget(settings.text("calTarget"));
     auto guard = [&] { kwin.watchTitles(settings.on("focusGuard") && focus.phase() == "focus"); };
     QObject::connect(&settings, &QQmlPropertyMap::valueChanged, &app, [&](const QString &name) {
         if (name == "city")
@@ -266,6 +293,8 @@ int main(int argc, char *argv[])
             guard();
         else if (name == "calSources")
             calendar.setSources(settings.get<QStringList>("calSources"));
+        else if (name == "calTarget")
+            calendar.setTarget(settings.text("calTarget"));
         else if (name == "calOwnColor")
             calendar.setOwnColor(settings.text("calOwnColor"));
         else if (name == "calRemind" || name == "calMinutes")
@@ -284,6 +313,62 @@ int main(int argc, char *argv[])
                      [&](const QString &title) { focus.look(title, settings.text("focusWords")); });
     weather.refresh(settings.text("city"));
     clipboard.setEnabled(wayland && settings.on("clipboardHistory"));
+
+    // ---- Google calendar ----
+    QObject::connect(&google, &Google::browserWanted, &app, [](const QUrl &url) { QDesktopServices::openUrl(url); });
+    QObject::connect(&google, &Google::eventsChanged, &calendar, &Calendar::setRemote);
+    QObject::connect(&calendar, &Calendar::addWanted, &google,
+                     [&](const QString &target, const QString &line, const QString &day, const QString &repeat) {
+                         const auto e = Calendar::parseEntry(line);
+                         const QDate date = QDate::fromString(day, Qt::ISODate);
+                         QDateTime from, to;
+                         if (e.from.isValid()) {
+                             from = QDateTime(date, e.from);
+                             to = QDateTime(date.addDays(e.to <= e.from ? 1 : 0), e.to);
+                         }
+                         google.add(target, line, day, repeat, e.title, from, to);
+                     });
+    QObject::connect(&calendar, &Calendar::removeWanted, &google, &Google::remove);
+    auto say = [&](const QString &icon, const QString &title, const QString &text) {
+        QMetaObject::invokeMethod(win, "say", Q_ARG(QVariant, icon), Q_ARG(QVariant, title), Q_ARG(QVariant, text));
+    };
+    // Nothing that was typed gets lost.
+    QObject::connect(&google, &Google::addFailed, &app, [&](const QString &line, const QString &day, const QString &repeat) {
+        calendar.addHere(line, day, repeat);
+        say("calendar", "Saved on this computer", "Google Calendar could not be reached.");
+    });
+    google.refresh();
+
+    // ---- actions ----
+    actions.context = [&] {
+        QStringList today;
+        for (const auto &v : calendar.eventsOn(QDate::currentDate().toString(Qt::ISODate))) {
+            const auto e = Actions::eventData(v.toMap());
+            today << e["start"].toString() + ' ' + e["title"].toString();
+        }
+        return QVariantMap{{"song", mpris.title()},
+                           {"artist", mpris.artist()},
+                           {"clipboard", clipboard.items().value(0)},
+                           {"note", notes.text()},
+                           {"today", today.isEmpty() ? QString("No events") : today.join('\n')}};
+    };
+    QObject::connect(&calendar, &Calendar::changed, &app,
+                     [&] { actions.tick(QDateTime::currentDateTime(), calendar.upcoming()); });
+    QObject::connect(&bridge, &Bridge::attention, &app, [&](const QVariantMap &s) {
+        actions.trigger(s["state"].toString(), {{"agent", agentName(s["agent"].toString())},
+                                                {"project", s["project"]},
+                                                {"reply", s["state"].toString() == "done" ? s["reply"] : s["detail"]}});
+    });
+    QObject::connect(&actions, &Actions::finished, &app,
+                     [&](const QString &name, const QString &icon, const QString &state, const QString &output) {
+                         const QString text = output.simplified().left(200);
+                         if (settings.on("peekActions"))
+                             say(icon, state == "done" ? name : name + " did not work", text);
+                         if (settings.on("notifyActions"))
+                             notifier.send("action", state == "done" ? name : name + " did not work", text, false,
+                                           settings.on("sound") ? settings.text("soundDone") : QString());
+                     });
+    actions.refresh();
 
     // ---- notifications ----
     auto sound = [&](const char *which) { return settings.on("sound") ? settings.text(which) : QString(); };
@@ -332,6 +417,20 @@ int main(int argc, char *argv[])
     QObject::connect(&api, &DbusApi::focusRequested, &app, [&](int minutes) {
         focus.startFocus(minutes > 0 ? minutes : settings.get<int>("focusMinutes"));
     });
+    api.onRun = [&](const QString &name, const QStringList &files) {
+        QVariantMap what;
+        if (!files.isEmpty())
+            what["files"] = files;
+        return actions.runByName(name, what);
+    };
+    api.onEvent = [&](const QString &line) { return calendar.add(line, QDate::currentDate().toString(Qt::ISODate)); };
+    QObject::connect(&api, &DbusApi::dropRequested, &app, [&](const QStringList &files) {
+        QList<QUrl> urls;
+        for (const auto &f : files)
+            urls << QUrl::fromLocalFile(f);
+        fileTray.add(urls);
+    });
+    QObject::connect(&api, &DbusApi::sayRequested, &app, [&](const QString &text) { say("bolt", text, {}); });
     auto openSettings = [&] { QMetaObject::invokeMethod(win, "openSettings"); };
     QObject::connect(&api, &DbusApi::settingsRequested, &app, openSettings);
     QObject::connect(&api, &DbusApi::quitRequested, &app, &QCoreApplication::quit);

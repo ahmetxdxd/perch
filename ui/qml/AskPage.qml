@@ -62,7 +62,7 @@ Item {
         id: list
         y: Math.max(chips.height, 24) + 10
         width: parent.width
-        height: field.y - y - 10 - (shot.visible ? shot.height + 6 : 0)
+        height: field.y - y - 10 - (shot.visible ? shot.height + 6 : 0) - (attached.visible ? attached.height + 6 : 0)
         clip: true
         spacing: 8
         boundsBehavior: Flickable.StopAtBounds
@@ -99,6 +99,27 @@ Item {
                     font.pixelSize: 12
                     onLinkActivated: url => Qt.openUrlExternally(url)
                 }
+            }
+        }
+    }
+
+    // Attached files
+    Flow {
+        id: attached
+        visible: assistant.files.length > 0
+        anchors.bottom: shot.visible ? shot.top : field.top
+        anchors.bottomMargin: 8
+        width: parent.width
+        spacing: 6
+        Repeater {
+            model: assistant.files
+            TextButton {
+                required property string modelData
+                theme: p.theme
+                implicitHeight: 24
+                icon: "close"
+                text: modelData.split("/").pop()
+                onClicked: assistant.detach(modelData)
             }
         }
     }

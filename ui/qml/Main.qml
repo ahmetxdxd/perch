@@ -38,7 +38,7 @@ Window {
     // While something is dragged or typed, the island neither closes nor changes tabs.
     readonly property bool dragging: tabBar.dragging || settingsPage.reordering || homePage.editing
     readonly property bool editing: active && activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
-    readonly property bool held: hover.hovered || settingsPage.busy || editing || dragging || drop.containsDrag
+    readonly property bool held: hover.hovered || settingsPage.busy || editing || dragging || drop.containsDrag || toolsPage.zoneDrag
     readonly property bool sysAny: settings.sysCpu || settings.sysRam || settings.sysDisk || settings.sysNet || settings.sysTemp
 
     // Puts a new order of some entries into the full list, leaving the others in place.
@@ -102,6 +102,8 @@ Window {
         if (tabIds.indexOf(id) >= 0) tab = id;
         graceClose.restart();
     }
+    // A short text from an action or the command line
+    function say(icon, title, text) { showPeek({ icon: icon, title: title, text: text, tab: "tools", level: 1 }); }
     function openSettings() { settingsLoader.show(); }
     Loader {
         id: settingsLoader
@@ -238,12 +240,13 @@ Window {
         case "media": return settings.showMedia && mpris.playing;
         case "weather": return settings.showWeather && weather.ok;
         case "battery": return settings.showBattery && battery.present;
+        case "actions": return actions.running > 0;
         case "system": return settings.systemInIsland && sysAny;
         }
         return false;
     }
     readonly property var islandParts: ({ agents: partAgents, clock: partClock, date: partDate, event: partEvent, focus: partFocus, media: partMedia, lyrics: partLyrics,
-                                          weather: partWeather, battery: partBattery, system: partSystem })
+                                          weather: partWeather, battery: partBattery, system: partSystem, actions: partActions })
     Component {
         id: partAgents
         Row {
@@ -330,6 +333,14 @@ Window {
             Text { anchors.verticalCenter: parent.verticalCenter; text: battery.percent + "%"; color: appTheme.text; font.family: appTheme.font; font.pixelSize: 11 }
         }
     }
+    Component {
+        id: partActions
+        Row {
+            spacing: 5
+            Icon { anchors.verticalCenter: parent.verticalCenter; name: "bolt"; size: 13; color: appTheme.accent }
+            Text { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, 150); elide: Text.ElideRight; text: actions.progress; textFormat: Text.PlainText; color: appTheme.text; font.family: appTheme.font; font.pixelSize: 12 }
+        }
+    }
     Component { id: partSystem; SystemSummary { theme: appTheme; compact: true } }
 
     function updateShape() {
@@ -378,8 +389,9 @@ Window {
             }
             onDropped: d => {
                 // Links to files, not the files: the source must not delete them.
-                fileTray.add(d.urls);
                 d.accept(Qt.CopyAction);
+                if (settings.dropAction === "" || !actions.run(settings.dropAction, { files: windowHelper.localPaths(d.urls) }))
+                    fileTray.add(d.urls);
             }
         }
 
@@ -706,7 +718,7 @@ Window {
                     }
                     Page {
                         pageId: "tools"
-                        ToolsPage { id: toolsPage; theme: appTheme; anchors.fill: parent; dropping: drop.containsDrag }
+                        ToolsPage { id: toolsPage; theme: appTheme; anchors.fill: parent; dropping: drop.containsDrag; onAskWanted: root.openTab("ask") }
                     }
                     Page {
                         pageId: "focus"

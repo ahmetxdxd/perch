@@ -139,7 +139,8 @@ Item {
                     anchors.rightMargin: 4
                     anchors.verticalCenter: parent.verticalCenter
                     IconButton { visible: ev.modelData.link !== ""; theme: p.theme; icon: "link"; size: 26; iconSize: 14; tint: p.theme.accent; onClicked: Qt.openUrlExternally(ev.modelData.link) }
-                    IconButton { visible: ev.modelData.own && hov.hovered; theme: p.theme; icon: "trash"; size: 26; iconSize: 14; tint: p.theme.danger; onClicked: calendar.remove(ev.modelData.uid) }
+                    IconButton { visible: actions.list.length > 0 && hov.hovered; theme: p.theme; icon: "bolt"; size: 26; iconSize: 14; tint: p.theme.dim; onClicked: menu.show("event", actions.eventData(ev.modelData), ev.modelData.title) }
+                    IconButton { visible: ev.modelData.own && hov.hovered; theme: p.theme; icon: "trash"; size: 26; iconSize: 14; tint: p.theme.danger; onClicked: calendar.remove(ev.modelData.uid, ev.modelData.calendar || "") }
                 }
             }
         }
@@ -150,7 +151,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.WordWrap
-            text: i18n.tr(settings.calSources.length === 0 ? "cal.connect" : "cal.free")
+            text: i18n.tr(settings.calSources.length === 0 && google.calendars.length === 0 ? "cal.connect" : "cal.free")
             color: p.theme.dim
             font.family: p.theme.font
             font.pixelSize: 12
@@ -176,4 +177,5 @@ Item {
             onClicked: p.repeat = kinds[(kinds.indexOf(p.repeat) + 1) % kinds.length]
         }
     }
+    ActionMenu { id: menu; theme: p.theme; width: parent.width; anchors.bottom: parent.bottom }
 }

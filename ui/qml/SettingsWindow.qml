@@ -15,7 +15,7 @@ Window {
     color: Qt.alpha(theme.base, 1)
     onClosing: closed()
     readonly property var icons: ({ look: "eye", character: "agents", island: "minus", home: "home", pages: "copy", clock: "focus",
-                                    calendar: "calendar", music: "media", agents: "terminal", more: "settings" })
+                                    calendar: "calendar", music: "media", actions: "bolt", agents: "terminal", more: "settings" })
 
     Column {
         id: side

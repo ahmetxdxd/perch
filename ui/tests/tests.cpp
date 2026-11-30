@@ -303,7 +303,7 @@ private slots:
 
     void ansiCodesAreRemoved()
     {
-        QCOMPARE(Assistant::stripAnsi("\x1b[1;32mhi\x1b[0m \x1b[?25lthere\r"), "hi there");
+        QCOMPARE(AgentCommand::stripAnsi("\x1b[1;32mhi\x1b[0m \x1b[?25lthere\r"), "hi there");
     }
 
     void clipboardKeepsThirtyDistinctTexts()

@@ -58,7 +58,7 @@ Rectangle {
         anchors.fill: parent
         sourceComponent: ({ clock: cClock, date: cDate, weather: cWeather, event: cEvent, month: cMonth, media: cMedia, lyrics: cLyrics,
                             volume: cVolume, wifi: cRadio, bluetooth: cRadio, limits: cLimits, agents: cAgents, focus: cFocus, battery: cBattery,
-                            system: cSystem, note: cNote, links: cLinks, clipboard: cClipboard, files: cFiles, world: cWorld, mascot: cMascot })[w.wid]
+                            system: cSystem, note: cNote, links: cLinks, clipboard: cClipboard, files: cFiles, actions: cActions, world: cWorld, mascot: cMascot })[w.wid]
     }
 
     Component {
@@ -422,6 +422,29 @@ Rectangle {
                         icon: "link"
                         text: modelData.split("|")[0]
                         onClicked: Qt.openUrlExternally(modelData.split("|").slice(1).join("|"))
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: cActions
+        Item {
+            Dim { visible: actions.list.length === 0; anchors.centerIn: parent; text: i18n.tr("home.noActions") }
+            Flow {
+                x: 10; y: 10
+                width: parent.width - 20
+                height: parent.height - 14
+                clip: true
+                spacing: 6
+                Repeater {
+                    model: actions.list.filter(a => ["manual", "text", "daily"].indexOf(a.when) >= 0)
+                    delegate: TextButton {
+                        required property var modelData
+                        theme: w.theme
+                        icon: modelData.icon
+                        text: modelData.name
+                        onClicked: actions.run(modelData.id, modelData.when === "text" ? { text: clipboard.items[0] || "" } : {})
                     }
                 }
             }

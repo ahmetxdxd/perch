@@ -92,6 +92,10 @@ public:
     {
         return QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(), "Calendars (*.ics)");
     }
+    Q_INVOKABLE QString pickJson(const QString &title)
+    {
+        return QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(), "JSON (*.json)");
+    }
     Q_INVOKABLE QString pickSound(const QString &title)
     {
         return QFileDialog::getOpenFileName(nullptr, title, QDir::homePath(), "Sounds (*.ogg *.oga *.wav *.mp3 *.flac)");
@@ -103,6 +107,14 @@ public:
     }
     Q_INVOKABLE QStringList fonts() const { return QFontDatabase::families(); }
     Q_INVOKABLE static QString fileUrl(const QString &path) { return QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded); }
+    Q_INVOKABLE static QStringList localPaths(const QList<QUrl> &urls)
+    {
+        QStringList out;
+        for (const auto &u : urls)
+            if (u.isLocalFile())
+                out << u.toLocalFile();
+        return out;
+    }
     Q_INVOKABLE QString pickFolder(const QString &title)
     {
         return QFileDialog::getExistingDirectory(nullptr, title, QDir::homePath());

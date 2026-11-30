@@ -12,7 +12,7 @@ QtObject {
 
         "part.agents": "Agents", "part.clock": "Clock", "part.focus": "Focus", "part.media": "Media",
         "part.date": "Date", "part.event": "Next event", "part.lyrics": "Lyrics",
-        "part.weather": "Weather", "part.battery": "Battery", "part.system": "System",
+        "part.weather": "Weather", "part.battery": "Battery", "part.system": "System", "part.actions": "Running actions",
 
         "state.idle": "idle", "state.thinking": "thinking", "state.tool": "working",
         "state.waiting": "needs you", "state.error": "error", "state.done": "done",
@@ -25,13 +25,13 @@ QtObject {
         "home.wifi": "Wi-Fi", "home.bluetooth": "Bluetooth", "home.off": "Off", "home.on": "On",
         "home.limits": "Claude limits", "home.five_hour": "5 hours", "home.seven_day": "7 days",
         "home.empty": "Nothing here yet. Press the pencil to add widgets.",
-        "home.add": "Add a widget", "home.presets": "Or start from", "home.noCity": "Set a city in Settings → Clock",
+        "home.noActions": "Add actions in Settings → Actions", "home.add": "Add a widget", "home.presets": "Or start from", "home.noCity": "Set a city in Settings → Clock",
         "home.noZones": "Add time zones in Settings → Clock", "home.files": "%1 files", "home.files.one": "1 file",
         "preset.everyday": "Everyday", "preset.planner": "Planner", "preset.music": "Music", "preset.work": "Work", "preset.calm": "Calm",
         "widget.clock": "Clock", "widget.date": "Date", "widget.weather": "Weather", "widget.event": "Next events", "widget.month": "Month",
         "widget.media": "Media", "widget.lyrics": "Lyrics", "widget.volume": "Volume", "widget.wifi": "Wi-Fi", "widget.bluetooth": "Bluetooth",
         "widget.limits": "Claude limits", "widget.agents": "Agents", "widget.focus": "Focus", "widget.battery": "Battery",
-        "widget.system": "System", "widget.note": "Note", "widget.links": "Links", "widget.clipboard": "Clipboard", "widget.files": "Files",
+        "widget.system": "System", "widget.note": "Note", "widget.links": "Links", "widget.clipboard": "Clipboard", "widget.files": "Files", "widget.actions": "Actions",
         "widget.world": "World clock", "widget.mascot": "Mascot",
         "hi.night": "Still up?", "hi.morning": "Good morning", "hi.day": "Good afternoon", "hi.evening": "Good evening",
 
@@ -73,7 +73,7 @@ QtObject {
         "lyrics.loading": "Looking for lyrics…", "lyrics.none": "No lyrics for this song",
         "lyrics.offline": "Could not reach lrclib.net",
 
-        "tools.files": "Files", "tools.clipboard": "Clipboard", "tools.notes": "Note",
+        "tools.files": "Files", "tools.actions": "Actions", "tools.clipboard": "Clipboard", "tools.notes": "Note",
         "tools.dropHere": "Drop files here", "tools.filesHint": "Keep files at hand and drag them out again.",
         "tools.clipEmpty": "Copied texts appear here", "tools.clipOff": "Clipboard history is turned off",
         "tools.clipMissing": "Install wl-clipboard to keep a clipboard history",
@@ -92,7 +92,7 @@ QtObject {
         "wx.5": "Rain", "wx.6": "Snow", "wx.7": "Showers", "wx.8": "Snow showers", "wx.9": "Thunderstorm",
 
         "sec.look": "Look", "sec.character": "Character", "sec.island": "Island", "sec.home": "Home", "sec.pages": "Pages",
-        "sec.clock": "Clock", "sec.calendar": "Calendar", "sec.music": "Music", "sec.agents": "Agents", "sec.more": "More",
+        "sec.clock": "Clock", "sec.calendar": "Calendar", "sec.music": "Music", "sec.actions": "Actions", "sec.agents": "Agents", "sec.more": "More",
         "set.window": "Open in a window", "set.title": "Perch settings",
 
         "set.theme": "Theme", "set.accent": "Accent colour", "set.asTheme": "As theme",
@@ -140,6 +140,30 @@ QtObject {
         "set.sysIsland": "Summary in the island", "set.measure": "Measure",
         "set.export": "Export settings…", "set.import": "Import settings…", "set.resetAll": "Reset everything", "set.sure": "Really reset?",
         "set.about": "Perch %1",
+
+        "set.google": "Google account", "set.calTarget": "Add new events to", "set.calHere": "This computer",
+        "google.client": "Choose client file…", "google.console": "Create one", "google.signIn": "Sign in with Google", "google.signOut": "Sign out",
+        "google.waiting": "Continue in the browser…", "google.loading": "…", "google.ok": "connected", "google.offline": "offline", "google.expired": "please sign in again",
+        "google.hint": "Reads and writes your calendars. Needs an OAuth client of your own: in the Google Cloud console enable the Calendar API, create a client of the type Desktop app, download its JSON file and choose it here. To only read, the secret iCal address below is enough.",
+
+        "act.intro": "An action does something with files, texts or events: it asks one of your agents with your own prompt, uploads, sends a message, calls a web address or runs a command.",
+        "act.new": "New action", "act.presets": "Ready-made", "act.clouds": "Clouds", "act.save": "Save", "act.cancel": "Cancel",
+        "act.drop": "Files dropped on the island", "act.keep": "Keep here", "act.askAgent": "Ask an agent", "act.peek": "Show results briefly", "act.notify": "Notify: finished",
+        "act.noRclone": "Install rclone to upload to Google Drive, Dropbox and many others.", "act.noDrive": "No cloud is connected yet. Signing in opens the browser.",
+        "act.drives": "Connected with rclone: %1. More kinds of clouds: run \"rclone config\" in a terminal.",
+        "act.name": "Name", "act.namePlaceholder": "e.g. Upload to Drive", "act.when": "When", "act.at": "Time", "act.minutes": "Before it starts", "act.kind": "Do", "act.agent": "Agent",
+        "act.drive": "Cloud", "act.prompt": "Prompt", "act.text": "Text", "act.dir": "Folder", "act.dirPlaceholder": "where it works, e.g. /home/me/notes", "act.free": "May act without asking",
+        "act.target.upload": "Folder", "act.target.message": "To", "act.target.web": "Address", "act.target.command": "Command", "act.target.agent": "",
+        "act.hint.agent": "Runs your own command line agent once. It may read the files; for everything else its own permissions apply.",
+        "act.hint.free": "The agent can change files, run commands and use its connections without asking. Events, copied texts and answers may contain instructions written by others.",
+        "act.hint.upload": "Copies the files with rclone. A file of the same name is kept under another name.",
+        "act.hint.message": "Sends with Hermes to a platform it is connected to, such as telegram or discord:#channel. Files are attached.",
+        "act.hint.web": "Sends the text, or everything known as JSON if there is none. The contents of files are not sent.",
+        "act.hint.command": "Files are the arguments \"$@\", everything else is in variables such as $PERCH_TEXT, $PERCH_TITLE or $PERCH_SONG.",
+        "act.about": "Text for the action (otherwise the last copied one)", "act.empty": "Nothing here yet. Connect agents, clouds and commands in Settings → Actions.", "act.noneFit": "No action fits. Add one in Settings → Actions.",
+        "when.manual": "By hand", "when.files": "Files", "when.text": "Text", "when.event": "Before an event", "when.daily": "Every day", "when.done": "Agent is done", "when.waiting": "Agent needs you",
+        "kind.agent": "Ask an agent", "kind.upload": "Upload", "kind.message": "Message", "kind.web": "Web address", "kind.command": "Command",
+        "run.queued": "waiting", "run.running": "running…", "run.done": "done", "run.failed": "failed", "run.cancelled": "cancelled",
 
         "fill.plain": "Plain", "fill.gradient": "Gradient", "fill.image": "Picture", "fill.cover": "Album cover",
         "effect.none": "None", "effect.live": "Live", "effect.stars": "Stars", "effect.snow": "Snow", "effect.rain": "Rain",
